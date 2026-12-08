@@ -25,7 +25,8 @@ class OpenWakeWordEngine(private val context: Context) {
                 WakeWordModel(
                     name = "Hey Jarvis",
                     modelPath = "hey_jarvis.onnx",
-                    threshold = 0.10f
+                    // 0.15–0.25 is a good balance; lower = more sensitive
+                    threshold = 0.18f
                 )
             )
             val eng = WakeWordEngine(

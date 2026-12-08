@@ -144,6 +144,13 @@ class AssistantForegroundService : Service() {
         try { clapDetector.stop() } catch (_: Exception) {}
     }
 
+    /**
+     * Pure on-device keyword spotting only.
+     * - OpenWakeWord: "Hey Jarvis"
+     * - Porcupine:    "Jarvis" (if AccessKey present)
+     * NO continuous Google STT in background.
+     * On detection → startListeningCycle() (one-shot command listen).
+     */
     private fun startWakeWordListening() {
         val sm = com.jarvis.assistant.util.SettingsManager(this)
         if (!sm.getBackgroundListen() && !sm.getWakeWordEnabled()) {
@@ -151,45 +158,70 @@ class AssistantForegroundService : Service() {
             return
         }
         listenCycleRunning = false
+        // Always kill continuous STT — we never want it for background wake
         try { stt.stopContinuous() } catch (_: Exception) {}
         try { porcupine.stop() } catch (_: Exception) {}
         try { openWake?.stop() } catch (_: Exception) {}
-        try { Thread.sleep(200) } catch (_: Exception) {}
+        try { Thread.sleep(250) } catch (_: Exception) {}
 
-        // STT-only wake (OpenWake/Porcupine skipped until stable on device)
-        android.util.Log.w("JarvisService", "Using STT continuous wake — say Hey Jarvis")
-        startSttWakeFallback()
-    }
-
-    private fun startSttWakeFallback() {
-        val sm = com.jarvis.assistant.util.SettingsManager(this)
-        if (!sm.getBackgroundListen()) {
-            android.util.Log.i("JarvisService", "Background listen off — STT wake idle")
-            try { stt.stopContinuous() } catch (_: Exception) {}
-            return
+        val onWake: () -> Unit = {
+            mainHandler.post {
+                android.util.Log.i("JarvisService", "Wake word detected → listening cycle")
+                try { openWake?.stop() } catch (_: Exception) {}
+                try { porcupine.stop() } catch (_: Exception) {}
+                startListeningCycle()
+            }
         }
-        android.util.Log.i("JarvisService", "STT continuous wake (Hey Jarvis)")
+
+        // 1) Prefer OpenWakeWord (free, offline, "Hey Jarvis")
         try {
-            stt.listenContinuous { trailing ->
-                mainHandler.post {
-                    try { stt.stopContinuous() } catch (_: Exception) {}
-                    try { porcupine.stop() } catch (_: Exception) {}
-                    try { openWake?.stop() } catch (_: Exception) {}
-                    if (trailing.isNotBlank()) {
-                        handleUserSpeech(trailing)
-                    } else {
-                        startListeningCycle()
+            if (openWake == null) {
+                openWake = com.jarvis.assistant.voice.OpenWakeWordEngine(this)
+            }
+            val started = openWake?.start(onWake) == true
+            if (started) {
+                android.util.Log.i("JarvisService", "OpenWakeWord armed — say \"Hey Jarvis\"")
+                updateNotification("J.A.R.V.I.S. online — say Hey Jarvis")
+                return
+            }
+            android.util.Log.w("JarvisService", "OpenWakeWord failed to start")
+        } catch (e: Exception) {
+            android.util.Log.e("JarvisService", "OpenWakeWord error: ${e.message}")
+        }
+
+        // 2) Fallback: Porcupine (needs AccessKey, built-in "JARVIS")
+        try {
+            if (porcupine.isAvailable) {
+                val started = porcupine.start(
+                    onWake = onWake,
+                    onError = { err ->
+                        android.util.Log.e("JarvisService", "Porcupine error: $err")
                     }
-                    mainHandler.postDelayed({
-                        if (com.jarvis.assistant.util.SettingsManager(this).getBackgroundListen()) {
-                            startWakeWordListening()
-                        }
-                    }, 5_000L)
+                )
+                if (started) {
+                    android.util.Log.i("JarvisService", "Porcupine armed — say \"Jarvis\"")
+                    updateNotification("J.A.R.V.I.S. online — say Jarvis")
+                    return
                 }
+            } else {
+                android.util.Log.w("JarvisService", "Porcupine key missing")
             }
         } catch (e: Exception) {
-            android.util.Log.e("JarvisService", "STT wake failed: ${e.message}")
+            android.util.Log.e("JarvisService", "Porcupine error: ${e.message}")
         }
+
+        // Both failed — stay idle. Do NOT start continuous STT.
+        android.util.Log.e(
+            "JarvisService",
+            "No wake engine available. Use notification Listen button or widget."
+        )
+        updateNotification("J.A.R.V.I.S. online — tap Listen (wake engines offline)")
+    }
+
+    /** @deprecated Continuous STT wake is disabled. Kept only for emergency manual recovery. */
+    private fun startSttWakeFallback() {
+        android.util.Log.w("JarvisService", "STT continuous wake is disabled by design")
+        try { stt.stopContinuous() } catch (_: Exception) {}
     }
 
 
@@ -326,9 +358,10 @@ class AssistantForegroundService : Service() {
         try { porcupine.stop() } catch (_: Exception) {}
         try { tts.speak(ack) } catch (_: Exception) {}
 
-        // Safety timeout (longer session)
+        // Safety timeout — enough for compound commands like
+        // "open whatsapp and call mom"
         mainHandler.postDelayed({
-            if (listenCycleRunning && System.currentTimeMillis() - lastListenCycleMs >= 20000L) {
+            if (listenCycleRunning && System.currentTimeMillis() - lastListenCycleMs >= 35000L) {
                 listenCycleRunning = false
                 try { stt.stopContinuous() } catch (_: Exception) {}
                 try { com.jarvis.assistant.ui.HudController.idle() } catch (_: Exception) {}
@@ -337,7 +370,7 @@ class AssistantForegroundService : Service() {
                 android.util.Log.w("JarvisService", "listen cycle timed out — reset")
                 resumeWakeSoon(800L)
             }
-        }, 20000L)
+        }, 35000L)
 
         fun beginStt(retry: Boolean = false) {
             try {
@@ -393,12 +426,19 @@ class AssistantForegroundService : Service() {
 
 
     private fun handleUserSpeech(speech: String) {
-        listener?.onTranscript(speech)
+        // Strip leading wake phrases if user repeated them with the command
+        val cleaned = speech
+            .replace(Regex("""^(hey|hi|hello|ok|okay|wake\s*up)\s+jarvis[,.\s]*""", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("""^jarvis[,.\s]+""", RegexOption.IGNORE_CASE), "")
+            .trim()
+            .ifBlank { speech.trim() }
+
+        listener?.onTranscript(cleaned)
         try { com.jarvis.assistant.ui.ActivationEdgeOverlay.hide() } catch (_: Exception) {}
         listener?.onStateChanged(BrainState.THINKING)
 
         scope.launch {
-            val (resultText, fromCloud) = processSpeech(speech)
+            val (resultText, fromCloud) = processSpeech(cleaned)
 
             listener?.onStateChanged(BrainState.SPEAKING)
             listener?.onResponse(resultText, fromCloud)
@@ -413,10 +453,14 @@ class AssistantForegroundService : Service() {
             }
             tts.speak(speechText)
             listener?.onStateChanged(BrainState.IDLE)
-            // Siri-level: after speaking, one follow-up listen (no second Hey Jarvis), then wake
+            // Command done → mic OFF → pure wake-word only (no continuous follow-up)
+            // Avoids background mic issues: "command ke baad mic band"
             mainHandler.postDelayed({
-                if (!listenCycleRunning) startFollowUpListen()
-            }, 2500L)
+                if (!listenCycleRunning) {
+                    forceReleaseCommandMic()
+                    resumeWakeSoon(1200L)
+                }
+            }, 2800L)
         }
     }
 
@@ -698,6 +742,15 @@ class AssistantForegroundService : Service() {
             ?: return "I couldn't reach the weather service just now."
 
         return "It's ${weather.tempCelsius}°C and ${weather.condition} in ${location.cityName}."
+    }
+
+    private fun updateNotification(text: String) {
+        try {
+            val nm = getSystemService(android.content.Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+            nm.notify(NOTIF_ID, buildNotification(text))
+        } catch (e: Exception) {
+            android.util.Log.w("JarvisService", "updateNotification: ${e.message}")
+        }
     }
 
     private fun createNotificationChannel() {

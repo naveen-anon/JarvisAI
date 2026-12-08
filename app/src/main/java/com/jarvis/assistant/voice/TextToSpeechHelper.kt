@@ -5,12 +5,20 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.util.Log
 import com.jarvis.assistant.util.SettingsManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * JARVIS TTS — Piper first, Android system TTS always as fallback.
+ * JARVIS TTS priority:
+ *  1. ElevenLabs  → real human / cinematic voice (when online + API key)
+ *  2. Piper       → high-quality on-device neural (Northern English Male)
+ *  3. Android TTS → always-available fallback
+ *
  * Never goes fully mute if the device has any TTS engine.
  */
 class TextToSpeechHelper(context: Context) {
@@ -18,6 +26,9 @@ class TextToSpeechHelper(context: Context) {
     private val app = context.applicationContext
     private val settings = SettingsManager(app)
     private val piper = PiperTtsEngine(app)
+    private val eleven = ElevenLabsTtsClient(app)
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     private var androidTts: TextToSpeech? = null
     private val androidReady = AtomicBoolean(false)
@@ -44,10 +55,18 @@ class TextToSpeechHelper(context: Context) {
                 Log.e(TAG, "Android TTS utterance error")
             }
         })
+
+        if (eleven.isConfigured) Log.i(TAG, "ElevenLabs ready (real human voice)")
+        else Log.w(TAG, "ElevenLabs not configured — set ELEVENLABS_API_KEY")
+
         if (piper.isReady) Log.i(TAG, "Piper available")
-        else Log.w(TAG, "Piper not ready — using Android TTS fallback")
+        else Log.w(TAG, "Piper not ready — will use Android TTS as offline fallback")
     }
 
+    /**
+     * Speak [text] using the best available engine.
+     * Safe to call from any thread.
+     */
     fun speak(text: String) {
         val cleaned = text
             .replace("...", ", ")
@@ -56,11 +75,37 @@ class TextToSpeechHelper(context: Context) {
             .trim()
         if (cleaned.isEmpty()) return
 
+        // 1) Prefer ElevenLabs for real human voice when enabled + key present
+        val preferCloud = settings.getPreferCloudVoice()
+        if (preferCloud && eleven.isConfigured) {
+            scope.launch {
+                try {
+                    stopLocalEngines()
+                    val ok = eleven.speak(cleaned)
+                    if (ok) {
+                        Log.i(TAG, "Spoke via ElevenLabs (human voice)")
+                        return@launch
+                    }
+                    Log.w(TAG, "ElevenLabs failed — falling back")
+                    speakOffline(cleaned)
+                } catch (e: Exception) {
+                    Log.e(TAG, "ElevenLabs error: ${e.message}")
+                    speakOffline(cleaned)
+                }
+            }
+            return
+        }
+
+        // 2 & 3) Offline path
+        speakOffline(cleaned)
+    }
+
+    private fun speakOffline(text: String) {
         // Prefer Piper when native stack is ready
         if (piper.isReady) {
             try {
                 piper.stop()
-                val ok = piper.speak(cleaned)
+                val ok = piper.speak(text)
                 if (ok) {
                     Log.i(TAG, "Spoke via Piper")
                     return
@@ -71,7 +116,7 @@ class TextToSpeechHelper(context: Context) {
             }
         }
 
-        speakAndroid(cleaned)
+        speakAndroid(text)
     }
 
     private fun speakAndroid(text: String) {
@@ -102,7 +147,7 @@ class TextToSpeechHelper(context: Context) {
             if (voices != null) {
                 val male = voices.firstOrNull { v ->
                     val n = v.name.lowercase()
-                    (n.contains("male") || n.contains("gb") || n.contains("uk")) &&
+                    (n.contains("male") || n.contains("gb") || n.contains("uk") || n.contains("en-gb")) &&
                         !n.contains("female") &&
                         v.locale.language == "en"
                 } ?: voices.firstOrNull {
@@ -119,9 +164,14 @@ class TextToSpeechHelper(context: Context) {
         }
     }
 
-    fun stop() {
+    private fun stopLocalEngines() {
         try { piper.stop() } catch (_: Exception) {}
         try { androidTts?.stop() } catch (_: Exception) {}
+        try { eleven.stop() } catch (_: Exception) {}
+    }
+
+    fun stop() {
+        stopLocalEngines()
     }
 
     fun shutdown() {

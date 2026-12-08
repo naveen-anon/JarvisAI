@@ -160,7 +160,14 @@ class ElevenLabsTtsClient(private val context: Context) {
         private const val BASE_URL = "https://api.elevenlabs.io/v1"
         private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
 
-        /** Deep male stock voice (Adam) — override with ELEVENLABS_VOICE_ID */
+        /**
+         * Default deep male voice (Adam).
+         * Better Jarvis-style alternatives (set via ELEVENLABS_VOICE_ID in local.properties):
+         *   Antoni  → ErXwobaYiN019PkySvjV
+         *   Josh    → TxGEqnHWrfWFTfGW9XjX
+         *   Arnold  → VR6AewLTigWG4xSOukaG
+         * Or train your own custom voice in ElevenLabs dashboard.
+         */
         const val DEFAULT_VOICE_ID = "pNInz6obpgDQGcFmaJgB"
         /** Well-known ElevenLabs premade female voice (Rachel) */
         const val FEMALE_VOICE_ID = "21m00Tcm4TlvDq8ikWAM"
