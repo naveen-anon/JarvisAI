@@ -49,6 +49,33 @@ Siri-like assistant surface while keeping every action reachable.
 
 ---
 
+## 🧭 Pass 9 — One palette across every page + tighter headers
+
+The home HUD was already Siri-style, but Chat, Security, Stats, Briefing, Clock,
+System Core, Vault, Settings, Feedback and Vision still used the old cyan/monospace
+HUD styling, and their headers sat lower/differently from the home header.
+
+- **Shared screen chrome** (`JarvisScaffold.kt`): `JarvisScreenBackground`,
+  `JarvisScreenHeader` and `JarvisStatusPill` now give every page the same
+  `#05060B` gradient + soft cyan/violet aurora, glass back button, sans-serif
+  title and compact 14–16 dp header spacing as the home screen.
+- **All secondary screens** (Security, Stats, Briefing, Clock, System Core,
+  Password Vault) switched from monospace to the system sans-serif and now use
+  the shared header/background; their content starts right under the header.
+- **Chat** rebuilt in the same language: glass back button, "Chat" title with
+  "J.A.R.V.I.S · standing by", rounded glass input pill, gradient Send button,
+  gradient user bubbles and frosted JARVIS bubbles. Fixed the auto-scroll so a
+  short conversation stays at the top instead of being pushed to the bottom of
+  the screen.
+- **Settings / Feedback** palette and typefaces updated (`#38D6FF` accent,
+  `#F2FBFF` text, white-glass cards; corner-frame overlay removed).
+- **Vision** recolored to the new palette with a glass mode-chip row and a
+  visible scan frame / shutter ring.
+- **XML palette** (`colors.xml`, glass/bubble/chip drawables) and avatar icons
+  refreshed to the home colors.
+
+---
+
 
 README and the website were updated to catch up with features that had landed in code but
 weren't documented anywhere yet:

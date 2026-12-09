@@ -5,79 +5,84 @@
     android:layout_height="match_parent"
     android:background="@drawable/glass_screen_bg">
 
-    <com.jarvis.assistant.ui.CornerFrameView
-        android:layout_width="match_parent"
-        android:layout_height="match_parent" />
-
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:orientation="vertical"
-        android:padding="12dp">
+        android:paddingStart="20dp"
+        android:paddingEnd="20dp"
+        android:paddingTop="14dp"
+        android:paddingBottom="14dp">
 
+        <!-- Header: same language as the home HUD -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="horizontal"
-            android:gravity="center_vertical"
-            android:paddingBottom="10dp">
-
-            <View
-                android:layout_width="3dp"
-                android:layout_height="18dp"
-                android:background="#00D9FF"
-                android:layout_marginEnd="8dp" />
+            android:gravity="center_vertical">
 
             <TextView
+                android:id="@+id/btnCloseChat"
+                android:layout_width="42dp"
+                android:layout_height="42dp"
+                android:background="@drawable/bg_back_circle"
+                android:gravity="center"
+                android:text="‹"
+                android:textColor="#E6FFFFFF"
+                android:textSize="24sp"
+                android:fontFamily="sans-serif" />
+
+            <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="CHAT"
-                android:textColor="#F0FBFF"
-                android:textSize="18sp"
-                android:fontFamily="monospace"
-                android:letterSpacing="0.08" />
-
-            <LinearLayout
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:gravity="center_vertical"
-                android:background="@drawable/chip_online_bg"
-                android:paddingStart="12dp"
-                android:paddingEnd="12dp"
-                android:paddingTop="6dp"
-                android:paddingBottom="6dp"
-                android:layout_marginEnd="8dp">
-
-                <View
-                    android:layout_width="7dp"
-                    android:layout_height="7dp"
-                    android:background="@drawable/dot_online"
-                    android:layout_marginEnd="6dp" />
+                android:layout_marginStart="13dp"
+                android:orientation="vertical">
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="ONLINE"
-                    android:textColor="#00FF88"
-                    android:textSize="11sp"
-                    android:fontFamily="monospace" />
+                    android:text="Chat"
+                    android:textColor="#F2FBFF"
+                    android:textSize="21sp"
+                    android:textStyle="bold"
+                    android:fontFamily="sans-serif" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="3dp"
+                    android:text="J.A.R.V.I.S · standing by"
+                    android:textColor="#66FFFFFF"
+                    android:textSize="11.5sp"
+                    android:fontFamily="sans-serif" />
             </LinearLayout>
 
-            <TextView
-                android:id="@+id/btnCloseChat"
+            <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="← CLOSE"
-                android:textColor="#00D9FF"
-                android:textSize="12sp"
-                android:fontFamily="monospace"
-                android:background="@drawable/glass_button_bg"
+                android:background="@drawable/chip_online_bg"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
                 android:paddingStart="12dp"
                 android:paddingEnd="12dp"
-                android:paddingTop="6dp"
-                android:paddingBottom="6dp" />
+                android:paddingTop="8dp"
+                android:paddingBottom="8dp">
+
+                <View
+                    android:layout_width="7dp"
+                    android:layout_height="7dp"
+                    android:layout_marginEnd="6dp"
+                    android:background="@drawable/dot_online" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Online"
+                    android:textColor="#E6FFFFFF"
+                    android:textSize="11sp"
+                    android:fontFamily="sans-serif" />
+            </LinearLayout>
         </LinearLayout>
 
         <ScrollView
@@ -85,104 +90,109 @@
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
-            android:fillViewport="true">
+            android:layout_marginTop="10dp"
+            android:clipToPadding="false"
+            android:fillViewport="true"
+            android:paddingBottom="8dp">
 
             <LinearLayout
                 android:id="@+id/chatMessages"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:paddingBottom="8dp" />
+                android:orientation="vertical" />
         </ScrollView>
 
         <LinearLayout
             android:id="@+id/attachmentPreview"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:gravity="center_vertical"
-            android:background="@drawable/glass_chip_bg"
-            android:padding="10dp"
             android:layout_marginBottom="8dp"
+            android:background="@drawable/glass_chip_bg"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:padding="10dp"
             android:visibility="gone">
 
             <ImageView
                 android:layout_width="18dp"
                 android:layout_height="18dp"
-                android:src="@drawable/ic_attach"
-                android:layout_marginEnd="8dp" />
+                android:layout_marginEnd="8dp"
+                android:src="@drawable/ic_attach" />
 
             <TextView
                 android:id="@+id/attachmentName"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="attachment"
-                android:textColor="#B8D4E0"
-                android:textSize="12sp"
-                android:fontFamily="monospace"
+                android:ellipsize="middle"
+                android:fontFamily="sans-serif"
                 android:maxLines="1"
-                android:ellipsize="middle" />
+                android:text="attachment"
+                android:textColor="#C7D2DC"
+                android:textSize="12sp" />
 
             <TextView
                 android:id="@+id/btnRemoveAttachment"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:padding="4dp"
                 android:text="✕"
-                android:textColor="#00D9FF"
-                android:textSize="14sp"
-                android:padding="4dp" />
+                android:textColor="#38D6FF"
+                android:textSize="14sp" />
         </LinearLayout>
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="horizontal"
+            android:layout_marginTop="8dp"
             android:gravity="center_vertical"
-            android:paddingTop="8dp">
+            android:orientation="horizontal">
 
             <ImageView
                 android:id="@+id/btnAttach"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
-                android:padding="8dp"
-                android:src="@drawable/ic_attach"
-                android:background="@drawable/glass_chip_bg"
+                android:layout_width="42dp"
+                android:layout_height="42dp"
                 android:layout_marginEnd="8dp"
+                android:background="@drawable/bg_back_circle"
                 android:clickable="true"
-                android:focusable="true" />
+                android:focusable="true"
+                android:padding="11dp"
+                android:src="@drawable/ic_attach" />
 
             <EditText
                 android:id="@+id/etChatInput"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:hint="Type a message..."
-                android:textColor="#F0FBFF"
-                android:textColorHint="#5A8A9A"
-                android:textSize="14sp"
-                android:fontFamily="monospace"
-                android:background="@drawable/glass_panel_bg"
-                android:padding="12dp"
+                android:background="@drawable/glass_chip_bg"
+                android:fontFamily="sans-serif"
+                android:hint="Ask JARVIS"
+                android:imeOptions="actionSend"
                 android:inputType="textCapSentences|textMultiLine"
                 android:maxLines="4"
-                android:imeOptions="actionSend" />
+                android:paddingStart="16dp"
+                android:paddingTop="12dp"
+                android:paddingEnd="16dp"
+                android:paddingBottom="12dp"
+                android:textColor="#F2FBFF"
+                android:textColorHint="#6B7783"
+                android:textSize="14sp" />
 
             <TextView
                 android:id="@+id/btnSendChat"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="SEND"
-                android:textColor="#03080E"
-                android:textSize="12sp"
-                android:textStyle="bold"
-                android:fontFamily="monospace"
+                android:layout_marginStart="8dp"
                 android:background="@drawable/glass_button_filled"
-                android:paddingStart="16dp"
-                android:paddingEnd="16dp"
-                android:paddingTop="12dp"
-                android:paddingBottom="12dp"
-                android:layout_marginStart="8dp" />
+                android:fontFamily="sans-serif"
+                android:paddingStart="18dp"
+                android:paddingEnd="18dp"
+                android:paddingTop="13dp"
+                android:paddingBottom="13dp"
+                android:text="Send"
+                android:textColor="#FFFFFF"
+                android:textSize="13sp"
+                android:textStyle="bold" />
         </LinearLayout>
     </LinearLayout>
 </FrameLayout>

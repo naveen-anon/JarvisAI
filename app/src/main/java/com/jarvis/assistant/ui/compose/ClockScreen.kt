@@ -87,30 +87,23 @@ fun ClockScreen(onBack: () -> Unit, initialTab: Int = 0) {
         status = JarvisAlarmScheduler.setSystemAlarm(context, hour24, minute, "Jarvis")
     }
 
-    Column(
-        Modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .background(bgBrush())
-            .padding(14.dp)
-            .verticalScroll(rememberScrollState())
-    ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("←", color = JColors.Cyan, fontSize = 22.sp, modifier = Modifier.clickable(onClick = onBack).padding(8.dp))
-            Column(Modifier.weight(1f)) {
-                HudTitle("CLOCK")
-                Text("J.A.R.V.I.S", color = JColors.CyanSoft, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
-            }
-            GlassCard(corner = 12.dp) {
-                Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("● ONLINE", color = JColors.Green, fontSize = 11.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
-                    Text("Standing by", color = JColors.CyanSoft, fontSize = 9.sp, fontFamily = FontFamily.Monospace)
-                }
-            }
-        }
+    JarvisScreenBackground {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 16.dp)
+                .verticalScroll(rememberScrollState())
+        ) {
+        JarvisScreenHeader(
+            title = "Clock",
+            subtitle = "Alarm · timer · stopwatch",
+            onBack = onBack,
+            trailing = { JarvisStatusPill("Online") }
+        )
 
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(16.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf("ALARM", "TIMER", "STOPWATCH").forEachIndexed { i, label ->
                 GlassButton(label, onClick = { tab = i }, modifier = Modifier.weight(1f), filled = tab == i)
@@ -121,8 +114,8 @@ fun ClockScreen(onBack: () -> Unit, initialTab: Int = 0) {
         when (tab) {
             0 -> GlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("🔔  SET ALARM", color = JColors.Cyan, fontSize = 16.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
-                    Text("Uses phone Clock app when available · else in-app ringtone + vibrate.", color = JColors.CyanSoft, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+                    Text("🔔  SET ALARM", color = JColors.Cyan, fontSize = 16.sp, fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Bold)
+                    Text("Uses phone Clock app when available · else in-app ringtone + vibrate.", color = JColors.CyanSoft, fontSize = 11.sp, fontFamily = FontFamily.SansSerif)
                     Spacer(Modifier.height(16.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column {
@@ -132,7 +125,7 @@ fun ClockScreen(onBack: () -> Unit, initialTab: Int = 0) {
                         }
                         Spacer(Modifier.width(12.dp))
                         Stepper(hour, { hour = if (hour >= 12) 1 else hour + 1 }, { hour = if (hour <= 1) 12 else hour - 1 })
-                        Text(" : ", color = JColors.Cyan, fontSize = 28.sp, fontFamily = FontFamily.Monospace)
+                        Text(" : ", color = JColors.Cyan, fontSize = 28.sp, fontFamily = FontFamily.SansSerif)
                         Stepper(minute, { minute = (minute + 1) % 60 }, { minute = if (minute == 0) 59 else minute - 1 }, pad = true)
                     }
                     Spacer(Modifier.height(16.dp))
@@ -155,10 +148,10 @@ fun ClockScreen(onBack: () -> Unit, initialTab: Int = 0) {
             }
             1 -> GlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("⏲  TIMER", color = JColors.Cyan, fontSize = 16.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+                    Text("⏲  TIMER", color = JColors.Cyan, fontSize = 16.sp, fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(12.dp))
                     val display = if (timerLeft > 0) formatTimer(timerLeft) else "%02d:%02d".format(timerMin, timerSec)
-                    Text(display, color = JColors.Text, fontSize = 36.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+                    Text(display, color = JColors.Text, fontSize = 36.sp, fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(12.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         GlassButton("−1m", onClick = { timerMin = (timerMin - 1).coerceAtLeast(0) })
@@ -181,9 +174,9 @@ fun ClockScreen(onBack: () -> Unit, initialTab: Int = 0) {
             }
             else -> GlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("⏱  STOPWATCH", color = JColors.Cyan, fontSize = 16.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+                    Text("⏱  STOPWATCH", color = JColors.Cyan, fontSize = 16.sp, fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(12.dp))
-                    Text(formatSw(swMs), color = JColors.Text, fontSize = 36.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+                    Text(formatSw(swMs), color = JColors.Text, fontSize = 36.sp, fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(12.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         GlassButton(if (swRunning) "PAUSE" else "START", onClick = { swRunning = !swRunning }, modifier = Modifier.weight(1f), filled = true)
@@ -195,16 +188,17 @@ fun ClockScreen(onBack: () -> Unit, initialTab: Int = 0) {
 
         if (status.isNotBlank()) {
             Spacer(Modifier.height(12.dp))
-            Text(status, color = JColors.Amber, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+            Text(status, color = JColors.Amber, fontSize = 12.sp, fontFamily = FontFamily.SansSerif)
         }
         Spacer(Modifier.height(16.dp))
         Text(
             "Voice: set alarm 7:00 AM · timer 5 minutes · start stopwatch",
             color = JColors.Muted,
             fontSize = 10.sp,
-            fontFamily = FontFamily.Monospace,
+            fontFamily = FontFamily.SansSerif,
             modifier = Modifier.align(Alignment.CenterHorizontally)
         )
+        }
     }
 }
 
@@ -213,7 +207,7 @@ private fun Stepper(value: Int, up: () -> Unit, down: () -> Unit, pad: Boolean =
     GlassCard(corner = 14.dp) {
         Column(Modifier.width(88.dp).padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text("▲", color = JColors.Cyan, fontSize = 14.sp, modifier = Modifier.clickable(onClick = up).padding(4.dp))
-            Text("%02d".format(value), color = JColors.Text, fontSize = 28.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+            Text("%02d".format(value), color = JColors.Text, fontSize = 28.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.SansSerif)
             Text("▼", color = JColors.Cyan, fontSize = 14.sp, modifier = Modifier.clickable(onClick = down).padding(4.dp))
         }
     }

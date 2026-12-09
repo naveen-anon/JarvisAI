@@ -48,32 +48,23 @@ fun SecurityScreen(
     }
 
 
-    Column(
-        Modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .background(bgBrush())
-            .padding(14.dp)
-            .verticalScroll(rememberScrollState())
-    ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("←", color = JColors.Cyan, fontSize = 22.sp, modifier = Modifier
-                .clickable(onClick = onBack)
-                .padding(8.dp))
-            Column(Modifier.weight(1f)) {
-                HudTitle("SECURITY")
-                Text("J.A.R.V.I.S", color = JColors.CyanSoft, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
-            }
-            GlassCard(corner = 12.dp) {
-                Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("● ONLINE", color = JColors.Green, fontSize = 11.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
-                    Text("Standing by", color = JColors.CyanSoft, fontSize = 9.sp, fontFamily = FontFamily.Monospace)
-                }
-            }
-        }
+    JarvisScreenBackground {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 16.dp)
+                .verticalScroll(rememberScrollState())
+        ) {
+        JarvisScreenHeader(
+            title = "Security",
+            subtitle = "J.A.R.V.I.S · device posture",
+            onBack = onBack,
+            trailing = { JarvisStatusPill("Online") }
+        )
 
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(14.dp))
 
         val r = report
         GlassCard(modifier = Modifier.fillMaxWidth()) {
@@ -92,29 +83,29 @@ fun SecurityScreen(
                             color = JColors.Cyan,
                             fontSize = 28.sp,
                             fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace
+                            fontFamily = FontFamily.SansSerif
                         )
-                        Text("/100", color = JColors.CyanSoft, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+                        Text("/100", color = JColors.CyanSoft, fontSize = 11.sp, fontFamily = FontFamily.SansSerif)
                     }
                 }
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("SECURITY POSTURE", color = JColors.CyanSoft, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                    Text("SECURITY POSTURE", color = JColors.CyanSoft, fontSize = 10.sp, fontFamily = FontFamily.SansSerif)
                     Text(
                         "Grade ${r?.grade ?: "—"}",
                         color = JColors.Text,
                         fontSize = 22.sp,
                         fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace
+                        fontFamily = FontFamily.SansSerif
                     )
-                    Text("Score ${r?.score ?: "—"}", color = JColors.Cyan, fontSize = 13.sp, fontFamily = FontFamily.Monospace)
+                    Text("Score ${r?.score ?: "—"}", color = JColors.Cyan, fontSize = 13.sp, fontFamily = FontFamily.SansSerif)
                     val posture = when {
                         r == null -> "Scanning…"
                         r.score >= 85 -> "Security posture is strong, sir."
                         r.score >= 70 -> "Security posture is fair, sir."
                         else -> "Security posture needs attention, sir."
                     }
-                    Text(posture, color = JColors.TextDim, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+                    Text(posture, color = JColors.TextDim, fontSize = 12.sp, fontFamily = FontFamily.SansSerif)
                 }
             }
         }
@@ -128,16 +119,16 @@ fun SecurityScreen(
             val low = r.findings.count { it.severity == SecurityAdvisor.Severity.LOW }
             GlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp)) {
-                    Text("🛡  RISK SUMMARY", color = JColors.Cyan, fontSize = 12.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+                    Text("🛡  RISK SUMMARY", color = JColors.Cyan, fontSize = 12.sp, fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(8.dp))
                     Row {
-                        Text("● Critical  $crit", color = JColors.Red, fontSize = 11.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.weight(1f))
-                        Text("● High  $high", color = JColors.Amber, fontSize = 11.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.weight(1f))
+                        Text("● Critical  $crit", color = JColors.Red, fontSize = 11.sp, fontFamily = FontFamily.SansSerif, modifier = Modifier.weight(1f))
+                        Text("● High  $high", color = JColors.Amber, fontSize = 11.sp, fontFamily = FontFamily.SansSerif, modifier = Modifier.weight(1f))
                     }
                     Spacer(Modifier.height(4.dp))
                     Row {
-                        Text("● Medium  $med", color = Color(0xFFE8C547), fontSize = 11.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.weight(1f))
-                        Text("● Low  $low", color = JColors.Cyan, fontSize = 11.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.weight(1f))
+                        Text("● Medium  $med", color = Color(0xFFE8C547), fontSize = 11.sp, fontFamily = FontFamily.SansSerif, modifier = Modifier.weight(1f))
+                        Text("● Low  $low", color = JColors.Cyan, fontSize = 11.sp, fontFamily = FontFamily.SansSerif, modifier = Modifier.weight(1f))
                     }
                 }
             }
@@ -145,13 +136,13 @@ fun SecurityScreen(
             Spacer(Modifier.height(12.dp))
             val issues = r.findings.filter { it.severity != SecurityAdvisor.Severity.OK }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("⚠  PRIORITY FINDINGS", color = JColors.Cyan, fontSize = 12.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
-                Text("${issues.size} ISSUES", color = JColors.CyanSoft, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                Text("⚠  PRIORITY FINDINGS", color = JColors.Cyan, fontSize = 12.sp, fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Bold)
+                Text("${issues.size} ISSUES", color = JColors.CyanSoft, fontSize = 10.sp, fontFamily = FontFamily.SansSerif)
             }
             Spacer(Modifier.height(8.dp))
 
             if (issues.isEmpty()) {
-                Text("No priority issues — controls look healthy.", color = JColors.CyanSoft, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+                Text("No priority issues — controls look healthy.", color = JColors.CyanSoft, fontSize = 12.sp, fontFamily = FontFamily.SansSerif)
             } else {
                 issues.forEach { f ->
                     FindingCard(f) {
@@ -185,9 +176,10 @@ fun SecurityScreen(
             "—  J.A.R.V.I.S  ·  SECURE YOUR DIGITAL LIFE  —",
             color = JColors.Muted,
             fontSize = 10.sp,
-            fontFamily = FontFamily.Monospace,
+            fontFamily = FontFamily.SansSerif,
             modifier = Modifier.align(Alignment.CenterHorizontally)
         )
+        }
     }
 }
 
@@ -203,14 +195,14 @@ private fun FindingCard(f: SecurityAdvisor.Finding, onFix: () -> Unit) {
     GlassCard(borderColor = color.copy(alpha = 0.7f), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(f.title, color = JColors.Text, fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, modifier = Modifier.weight(1f))
-                Text("⚠ $badge", color = color, fontSize = 10.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+                Text(f.title, color = JColors.Text, fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.SansSerif, modifier = Modifier.weight(1f))
+                Text("⚠ $badge", color = color, fontSize = 10.sp, fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Bold)
             }
             Spacer(Modifier.height(6.dp))
-            Text(f.detail, color = JColors.TextDim, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+            Text(f.detail, color = JColors.TextDim, fontSize = 12.sp, fontFamily = FontFamily.SansSerif)
             f.action?.let {
                 Spacer(Modifier.height(4.dp))
-                Text("→ $it", color = JColors.CyanSoft, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+                Text("→ $it", color = JColors.CyanSoft, fontSize = 11.sp, fontFamily = FontFamily.SansSerif)
             }
             Spacer(Modifier.height(10.dp))
             GlassButton(

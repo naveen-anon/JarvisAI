@@ -317,20 +317,22 @@ class ChatActivity : AppCompatActivity(), AssistantForegroundService.AssistantLi
 
     private fun bubbleText(text: String, isUser: Boolean) = TextView(this).apply {
         this.text = text
-        setTextColor(if (isUser) Color.parseColor("#F0FBFF") else Color.parseColor("#00D9FF"))
+        setTextColor(if (isUser) Color.parseColor("#F2FBFF") else Color.parseColor("#DCEBF5"))
         textSize = 14f
-        typeface = Typeface.MONOSPACE
+        typeface = Typeface.SANS_SERIF
         background = ContextCompat.getDrawable(
             this@ChatActivity,
             if (isUser) R.drawable.bubble_user_bg else R.drawable.bubble_jarvis_bg
         )
+        setPadding(40, 28, 40, 28)
+        setLineSpacing(0f, 1.15f)
     }
 
     private fun saveFileButton(code: String, lang: String) = TextView(this).apply {
-        text = "\uD83D\uDCBE  SAVE FILE"
-        setTextColor(Color.parseColor("#00D9FF"))
+        text = "\uD83D\uDCBE  Save file"
+        setTextColor(Color.parseColor("#38D6FF"))
         textSize = 11f
-        typeface = Typeface.MONOSPACE
+        typeface = Typeface.SANS_SERIF
         background = ContextCompat.getDrawable(this@ChatActivity, R.drawable.glass_button_bg)
         setPadding(24, 12, 24, 12)
         val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
@@ -383,7 +385,14 @@ class ChatActivity : AppCompatActivity(), AssistantForegroundService.AssistantLi
             bottomMargin = 4
         }
         chatMessages.addView(row, rowLp)
-        chatScroll.post { chatScroll.fullScroll(ScrollView.FOCUS_DOWN) }
+        chatScroll.post {
+            val content = chatScroll.getChildAt(0)
+            if (content != null && content.height > chatScroll.height) {
+                chatScroll.fullScroll(ScrollView.FOCUS_DOWN)
+            } else {
+                chatScroll.scrollTo(0, 0)
+            }
+        }
     }
 
     override fun onStateChanged(state: BrainState) {}

@@ -1,33 +1,33 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Mark VII / Stark Industries palette -->
-    <color name="hud_bg">#03080E</color>
-    <color name="hud_bg_deep">#01040A</color>
-    <color name="hud_panel">#0A1825</color>
-    <color name="hud_panel_dim">#050E16</color>
+    <!-- J.A.R.V.I.S. palette — matches the Siri-style home HUD -->
+    <color name="hud_bg">#05060B</color>
+    <color name="hud_bg_deep">#030409</color>
+    <color name="hud_panel">#0E1018</color>
+    <color name="hud_panel_dim">#0A0B14</color>
 
     <!-- Cyan system primary -->
-    <color name="hud_cyan">#00D9FF</color>
-    <color name="hud_cyan_bright">#B8ECFF</color>
-    <color name="hud_cyan_core">#E8FBFF</color>
-    <color name="hud_cyan_dim">#007A99</color>
-    <color name="hud_cyan_mid">#004466</color>
-    <color name="hud_cyan_faint">#0D1B24</color>
+    <color name="hud_cyan">#38D6FF</color>
+    <color name="hud_cyan_bright">#EAF8FF</color>
+    <color name="hud_cyan_core">#F2FBFF</color>
+    <color name="hud_cyan_dim">#2B7F9E</color>
+    <color name="hud_cyan_mid">#1E4E66</color>
+    <color name="hud_cyan_faint">#12141C</color>
 
     <!-- Amber tactical accent -->
-    <color name="hud_amber">#FFAA00</color>
-    <color name="hud_amber_dim">#B07000</color>
-    <color name="hud_amber_faint">#3A2800</color>
+    <color name="hud_amber">#FFB01F</color>
+    <color name="hud_amber_dim">#B07A10</color>
+    <color name="hud_amber_faint">#3A2A08</color>
 
     <!-- Red danger / suit warning -->
-    <color name="hud_red">#FF3030</color>
-    <color name="hud_red_dim">#800000</color>
+    <color name="hud_red">#FF5D6C</color>
+    <color name="hud_red_dim">#7A222B</color>
 
     <!-- Whites and greys -->
-    <color name="hud_white">#F0FBFF</color>
-    <color name="hud_text">#B8ECFF</color>
-    <color name="hud_text_dim">#5A8A99</color>
-    <color name="hud_grid">#1A3040</color>
+    <color name="hud_white">#F2FBFF</color>
+    <color name="hud_text">#DCEBF5</color>
+    <color name="hud_text_dim">#A9BCC6</color>
+    <color name="hud_grid">#242A36</color>
 
-    <color name="ic_launcher_background">#03080E</color>
+    <color name="ic_launcher_background">#05060B</color>
 </resources>

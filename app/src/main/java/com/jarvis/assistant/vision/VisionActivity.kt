@@ -98,8 +98,8 @@ class VisionActivity : AppCompatActivity() {
 
     private fun selectMode(mode: String) {
         currentMode = mode
-        val active = 0xFF00D9FF.toInt()
-        val idle = 0xFF5A8A99.toInt()
+        val active = 0xFF38D6FF.toInt()
+        val idle = 0xFFA9BCC6.toInt()
         btnOcr.setTextColor(if (mode == "ocr") active else idle)
         btnObjects.setTextColor(if (mode == "objects") active else idle)
         btnFaces.setTextColor(if (mode == "faces") active else idle)

@@ -9,7 +9,6 @@ import android.widget.*
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.jarvis.assistant.R
-import com.jarvis.assistant.ui.CornerFrameView
 import com.jarvis.assistant.util.FeedbackClient
 import com.jarvis.assistant.util.SettingsManager
 import kotlinx.coroutines.CoroutineScope
@@ -23,14 +22,13 @@ class FeedbackActivity : AppCompatActivity() {
     private var selectedRating = 0
     private lateinit var starViews: List<TextView>
 
-    private val cyan = Color.parseColor("#00D9FF")
-    private val hudTextDim = Color.parseColor("#5A8A9A")
+    private val cyan = Color.parseColor("#38D6FF")
+    private val hudTextDim = Color.parseColor("#A9BCC6")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(FrameLayout(this).apply {
             setBackgroundResource(R.drawable.glass_screen_bg)
-            addView(CornerFrameView(this@FeedbackActivity))
             addView(buildUi())
         })
     }
@@ -40,7 +38,7 @@ class FeedbackActivity : AppCompatActivity() {
         setHintTextColor(hudTextDim)
         setTextColor(Color.WHITE)
         textSize = 14f
-        typeface = Typeface.MONOSPACE
+        typeface = Typeface.DEFAULT
         background = ContextCompat.getDrawable(this@FeedbackActivity, R.drawable.glass_panel_bg)
         setPadding(28, 24, 28, 24)
         if (multiline) {
@@ -61,23 +59,38 @@ class FeedbackActivity : AppCompatActivity() {
         root.addView(LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            addView(View(this@FeedbackActivity).apply {
-                layoutParams = LinearLayout.LayoutParams(8, 48)
-                background = ContextCompat.getDrawable(this@FeedbackActivity, R.drawable.hud_accent_bar)
-            })
             addView(TextView(this@FeedbackActivity).apply {
-                text = "  SEND FEEDBACK"
-                setTextColor(Color.WHITE)
-                textSize = 20f
-                typeface = Typeface.MONOSPACE
-                letterSpacing = 0.05f
+                text = "‹"
+                setTextColor(Color.parseColor("#E6FFFFFF"))
+                textSize = 24f
+                gravity = Gravity.CENTER
+                background = ContextCompat.getDrawable(this@FeedbackActivity, R.drawable.bg_back_circle)
+                layoutParams = LinearLayout.LayoutParams(120, 120)
+                isClickable = true
+                setOnClickListener { finish() }
+            })
+            addView(LinearLayout(this@FeedbackActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = 36 }
+                addView(TextView(this@FeedbackActivity).apply {
+                    text = "Feedback"
+                    setTextColor(Color.parseColor("#F2FBFF"))
+                    textSize = 21f
+                    typeface = Typeface.DEFAULT_BOLD
+                })
+                addView(TextView(this@FeedbackActivity).apply {
+                    text = "J.A.R.V.I.S · tell us how it's going"
+                    setTextColor(Color.parseColor("#66FFFFFF"))
+                    textSize = 11.5f
+                    setPadding(0, 8, 0, 0)
+                })
             })
         })
         root.addView(TextView(this).apply {
             text = "Bugs, ideas, or just how it's going — goes straight to the developer."
             setTextColor(hudTextDim)
             textSize = 12f
-            typeface = Typeface.MONOSPACE
+            typeface = Typeface.DEFAULT
             setPadding(0, 8, 0, 20)
         })
 
@@ -85,7 +98,7 @@ class FeedbackActivity : AppCompatActivity() {
             text = t.uppercase()
             setTextColor(cyan)
             textSize = 11f
-            typeface = Typeface.MONOSPACE
+            typeface = Typeface.DEFAULT
             letterSpacing = 0.08f
             setPadding(0, 20, 0, 8)
         }
@@ -128,8 +141,8 @@ class FeedbackActivity : AppCompatActivity() {
             text = "SEND FEEDBACK"
             isAllCaps = false
             background = ContextCompat.getDrawable(this@FeedbackActivity, R.drawable.glass_button_filled)
-            setTextColor(Color.parseColor("#03080E"))
-            typeface = Typeface.MONOSPACE
+            setTextColor(Color.WHITE)
+            typeface = Typeface.DEFAULT
             textSize = 14f
             val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
             lp.topMargin = 28
@@ -168,7 +181,7 @@ class FeedbackActivity : AppCompatActivity() {
             isAllCaps = false
             background = ContextCompat.getDrawable(this@FeedbackActivity, R.drawable.glass_button_bg)
             setTextColor(cyan)
-            typeface = Typeface.MONOSPACE
+            typeface = Typeface.DEFAULT
             textSize = 13f
             val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
             lp.topMargin = 12
@@ -183,7 +196,7 @@ class FeedbackActivity : AppCompatActivity() {
         starViews.forEachIndexed { i, star ->
             val filled = i < selectedRating
             star.text = if (filled) "\u2605" else "\u2606"
-            star.setTextColor(if (filled) Color.parseColor("#FFB300") else hudTextDim)
+            star.setTextColor(if (filled) Color.parseColor("#FFB01F") else hudTextDim)
         }
     }
 }

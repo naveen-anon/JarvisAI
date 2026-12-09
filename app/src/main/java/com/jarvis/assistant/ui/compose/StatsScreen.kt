@@ -31,52 +31,33 @@ fun StatsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val stats = remember { AutoLearnEngine(context).getUsageStats() }
 
-    Column(
-        Modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .background(bgBrush())
-            .padding(16.dp)
-            .verticalScroll(rememberScrollState())
-    ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier
-                    .size(42.dp)
-                    .background(JColors.Panel.copy(alpha = 0.6f), CircleShape)
-                    .clickable(onClick = onBack),
-                contentAlignment = Alignment.Center
-            ) {
-                Text("☰", color = JColors.Cyan, fontSize = 16.sp)
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Row {
-                    Text("USAGE ", color = JColors.Cyan, fontSize = 18.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
-                    Text("STATS", color = JColors.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
-                }
-                Text("Your Jarvis activity at a glance", color = JColors.CyanSoft, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
-            }
-            GlassCard(corner = 12.dp) {
-                Column(Modifier.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("✦", color = JColors.Cyan, fontSize = 14.sp)
-                    Text("Live", color = JColors.CyanSoft, fontSize = 9.sp, fontFamily = FontFamily.Monospace)
-                }
-            }
-        }
+    JarvisScreenBackground {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 16.dp)
+                .verticalScroll(rememberScrollState())
+        ) {
+        JarvisScreenHeader(
+            title = "Usage Stats",
+            subtitle = "Your Jarvis activity at a glance",
+            onBack = onBack,
+            trailing = { JarvisStatusPill("Live", JColors.Cyan) }
+        )
 
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(16.dp))
 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             GlassCard(modifier = Modifier.weight(1f)) {
                 Column(Modifier.padding(14.dp)) {
                     Text("▣", color = JColors.Cyan, fontSize = 18.sp)
                     Spacer(Modifier.height(8.dp))
-                    Text("TOTAL COMMANDS", color = JColors.Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
-                    Text("Commands executed", color = JColors.CyanSoft, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                    Text("TOTAL COMMANDS", color = JColors.Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.SansSerif)
+                    Text("Commands executed", color = JColors.CyanSoft, fontSize = 10.sp, fontFamily = FontFamily.SansSerif)
                     Spacer(Modifier.height(10.dp))
-                    Text("${stats.totalInteractions}", color = JColors.Cyan, fontSize = 32.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                    Text("${stats.totalInteractions}", color = JColors.Cyan, fontSize = 32.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.SansSerif)
                     Spacer(Modifier.height(8.dp))
                     MiniBars(stats.totalInteractions)
                 }
@@ -85,11 +66,11 @@ fun StatsScreen(onBack: () -> Unit) {
                 Column(Modifier.padding(14.dp)) {
                     Text("🔥", color = JColors.Cyan, fontSize = 18.sp)
                     Spacer(Modifier.height(8.dp))
-                    Text("DAY STREAK", color = JColors.Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
-                    Text("Consecutive days active", color = JColors.CyanSoft, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                    Text("DAY STREAK", color = JColors.Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.SansSerif)
+                    Text("Consecutive days active", color = JColors.CyanSoft, fontSize = 10.sp, fontFamily = FontFamily.SansSerif)
                     Spacer(Modifier.height(10.dp))
                     Row(verticalAlignment = Alignment.Bottom) {
-                        Text("${stats.currentStreak}", color = JColors.Cyan, fontSize = 32.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                        Text("${stats.currentStreak}", color = JColors.Cyan, fontSize = 32.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.SansSerif)
                         Text(" 🔥", color = JColors.Cyan, fontSize = 18.sp)
                     }
                     Spacer(Modifier.height(10.dp))
@@ -99,8 +80,8 @@ fun StatsScreen(onBack: () -> Unit) {
         }
 
         Spacer(Modifier.height(18.dp))
-        Text("APP USAGE", color = JColors.Cyan, fontSize = 13.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
-        Text("Your most used apps (from Jarvis)", color = JColors.CyanSoft, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+        Text("APP USAGE", color = JColors.Cyan, fontSize = 13.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.SansSerif)
+        Text("Your most used apps (from Jarvis)", color = JColors.CyanSoft, fontSize = 11.sp, fontFamily = FontFamily.SansSerif)
         Spacer(Modifier.height(10.dp))
 
         val appsText = if (stats.topApps.isEmpty())
@@ -122,7 +103,7 @@ fun StatsScreen(onBack: () -> Unit) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("💡", fontSize = 16.sp)
                     Spacer(Modifier.width(8.dp))
-                    Text("QUICK INSIGHTS", color = JColors.Cyan, fontSize = 13.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                    Text("QUICK INSIGHTS", color = JColors.Cyan, fontSize = 13.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.SansSerif)
                 }
                 Spacer(Modifier.height(10.dp))
                 GlassCard(modifier = Modifier.fillMaxWidth(), borderColor = JColors.Cyan.copy(alpha = 0.3f)) {
@@ -130,7 +111,7 @@ fun StatsScreen(onBack: () -> Unit) {
                         insightText(stats),
                         color = JColors.TextDim,
                         fontSize = 12.sp,
-                        fontFamily = FontFamily.Monospace,
+                        fontFamily = FontFamily.SansSerif,
                         modifier = Modifier.padding(12.dp),
                         lineHeight = 18.sp
                     )
@@ -145,9 +126,10 @@ fun StatsScreen(onBack: () -> Unit) {
             "Active ${stats.daysActive}d · First use ${stats.firstUsedDaysAgo}d ago",
             color = JColors.Muted,
             fontSize = 10.sp,
-            fontFamily = FontFamily.Monospace,
+            fontFamily = FontFamily.SansSerif,
             modifier = Modifier.align(Alignment.CenterHorizontally)
         )
+        }
     }
 }
 
@@ -170,8 +152,8 @@ private fun ListRow(icon: String, title: String, subtitle: String) {
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(title, color = JColors.Cyan, fontSize = 13.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
-                Text(subtitle, color = JColors.CyanSoft, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+                Text(title, color = JColors.Cyan, fontSize = 13.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.SansSerif)
+                Text(subtitle, color = JColors.CyanSoft, fontSize = 11.sp, fontFamily = FontFamily.SansSerif)
             }
             Text("›", color = JColors.Cyan, fontSize = 18.sp)
         }

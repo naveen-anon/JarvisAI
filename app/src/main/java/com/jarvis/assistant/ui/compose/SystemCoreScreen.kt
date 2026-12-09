@@ -92,33 +92,31 @@ fun SystemCoreScreen(onBack: () -> Unit) {
         }
     }
 
-    Column(
-        Modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .background(bgBrush())
-            .padding(16.dp)
-            .verticalScroll(rememberScrollState())
-    ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("←", color = JColors.Cyan, fontSize = 22.sp, modifier = Modifier.clickable(onClick = onBack).padding(8.dp))
-            Column(Modifier.weight(1f)) {
-                HudTitle("SYSTEM CORE")
-                Text("SYSTEM DIAGNOSTICS", color = JColors.CyanSoft, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
-            }
-            Text("● LIVE", color = JColors.Green, fontSize = 12.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
-        }
+    JarvisScreenBackground {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 16.dp)
+                .verticalScroll(rememberScrollState())
+        ) {
+        JarvisScreenHeader(
+            title = "System Core",
+            subtitle = "System diagnostics",
+            onBack = onBack,
+            trailing = { JarvisStatusPill("Live", JColors.Green) }
+        )
 
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(16.dp))
 
         GlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
-                Text("CORE UPTIME", color = JColors.CyanSoft, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
-                Text(uptime, color = JColors.Text, fontSize = 26.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                Text("CORE UPTIME", color = JColors.CyanSoft, fontSize = 10.sp, fontFamily = FontFamily.SansSerif)
+                Text(uptime, color = JColors.Text, fontSize = 26.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.SansSerif)
                 Spacer(Modifier.height(6.dp))
-                Text(model, color = JColors.CyanBright, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
-                Text("NEURAL PROTOCOL: ONLINE", color = JColors.Green, fontSize = 12.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+                Text(model, color = JColors.CyanBright, fontSize = 12.sp, fontFamily = FontFamily.SansSerif)
+                Text("NEURAL PROTOCOL: ONLINE", color = JColors.Green, fontSize = 12.sp, fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Bold)
             }
         }
 
@@ -137,8 +135,8 @@ fun SystemCoreScreen(onBack: () -> Unit) {
         GlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("ARC REACTOR POWER MATRIX", color = JColors.Cyan, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
-                    Text(charge, color = JColors.Green, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+                    Text("ARC REACTOR POWER MATRIX", color = JColors.Cyan, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.SansSerif)
+                    Text(charge, color = JColors.Green, fontSize = 11.sp, fontFamily = FontFamily.SansSerif)
                 }
                 Spacer(Modifier.height(12.dp))
                 Row(Modifier.fillMaxWidth()) {
@@ -153,9 +151,9 @@ fun SystemCoreScreen(onBack: () -> Unit) {
 
         GlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
-                Text("COMMS AND NETWORK UPLINK", color = JColors.Cyan, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                Text("COMMS AND NETWORK UPLINK", color = JColors.Cyan, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.SansSerif)
                 Spacer(Modifier.height(8.dp))
-                Text(net, color = JColors.Green, fontSize = 14.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+                Text(net, color = JColors.Green, fontSize = 14.sp, fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(10.dp))
                 Row {
                     StatCell("LOCAL IPV4", ip, Modifier.weight(1f))
@@ -168,10 +166,10 @@ fun SystemCoreScreen(onBack: () -> Unit) {
 
         GlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
-                Text("NEURAL PROCESSOR ARCHITECTURE", color = JColors.Cyan, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                Text("NEURAL PROCESSOR ARCHITECTURE", color = JColors.Cyan, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.SansSerif)
                 Spacer(Modifier.height(8.dp))
-                Text("CPU CORES  $cpu", color = JColors.Text, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
-                Text("RUNTIME  $platform", color = JColors.Text, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+                Text("CPU CORES  $cpu", color = JColors.Text, fontSize = 12.sp, fontFamily = FontFamily.SansSerif)
+                Text("RUNTIME  $platform", color = JColors.Text, fontSize = 12.sp, fontFamily = FontFamily.SansSerif)
             }
         }
 
@@ -179,9 +177,9 @@ fun SystemCoreScreen(onBack: () -> Unit) {
 
         GlassCard(modifier = Modifier.fillMaxWidth(), borderColor = JColors.Green.copy(alpha = 0.4f)) {
             Column(Modifier.padding(16.dp)) {
-                Text("DIAGNOSTIC STREAM", color = JColors.Cyan, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                Text("DIAGNOSTIC STREAM", color = JColors.Cyan, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.SansSerif)
                 Spacer(Modifier.height(8.dp))
-                Text(diag, color = JColors.Green, fontSize = 11.sp, fontFamily = FontFamily.Monospace, lineHeight = 18.sp)
+                Text(diag, color = JColors.Green, fontSize = 11.sp, fontFamily = FontFamily.SansSerif, lineHeight = 18.sp)
             }
         }
 
@@ -190,9 +188,10 @@ fun SystemCoreScreen(onBack: () -> Unit) {
             "—  J.A.R.V.I.S  ·  SYSTEM DIAGNOSTICS  —",
             color = JColors.Muted,
             fontSize = 10.sp,
-            fontFamily = FontFamily.Monospace,
+            fontFamily = FontFamily.SansSerif,
             modifier = Modifier.align(Alignment.CenterHorizontally)
         )
+        }
     }
 }
 
@@ -200,8 +199,8 @@ fun SystemCoreScreen(onBack: () -> Unit) {
 private fun MetricBar(label: String, pct: Int, color: Color) {
     Column {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("$pct%", color = color, fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
-            Text(label, color = color.copy(alpha = 0.85f), fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+            Text("$pct%", color = color, fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.SansSerif)
+            Text(label, color = color.copy(alpha = 0.85f), fontSize = 11.sp, fontFamily = FontFamily.SansSerif)
         }
         Spacer(Modifier.height(4.dp))
         LinearProgressIndicator(
@@ -219,8 +218,8 @@ private fun MetricBar(label: String, pct: Int, color: Color) {
 @Composable
 private fun StatCell(label: String, value: String, modifier: Modifier = Modifier, valueColor: Color = JColors.Text) {
     Column(modifier) {
-        Text(label, color = JColors.CyanSoft, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
-        Text(value, color = valueColor, fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+        Text(label, color = JColors.CyanSoft, fontSize = 10.sp, fontFamily = FontFamily.SansSerif)
+        Text(value, color = valueColor, fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.SansSerif)
     }
 }
 

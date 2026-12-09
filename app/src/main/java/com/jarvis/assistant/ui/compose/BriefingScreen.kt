@@ -74,50 +74,23 @@ fun BriefingScreen(
         loading = false
     }
 
-    Column(
-        Modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .background(bgBrush())
-            .padding(16.dp)
-            .verticalScroll(rememberScrollState())
-    ) {
-        // Header
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
+    JarvisScreenBackground {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 16.dp)
+                .verticalScroll(rememberScrollState())
         ) {
-            Box(
-                Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .border(1.5.dp, JColors.Cyan.copy(alpha = 0.7f), CircleShape)
-                    .clickable(onClick = onBack),
-                contentAlignment = Alignment.Center
-            ) {
-                Text("←", color = JColors.Cyan, fontSize = 18.sp, fontFamily = FontFamily.Monospace)
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Row {
-                    Text("TODAY'S ", color = JColors.Cyan, fontSize = 18.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
-                    Text("BRIEFING", color = JColors.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
-                }
-                Text("Your summary for today", color = JColors.CyanSoft, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
-            }
-            GlassCard(corner = 12.dp) {
-                Column(
-                    Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text("✦", color = JColors.Cyan, fontSize = 14.sp)
-                    Text("AI Powered", color = JColors.CyanSoft, fontSize = 9.sp, fontFamily = FontFamily.Monospace)
-                }
-            }
-        }
+        JarvisScreenHeader(
+            title = "Today's Briefing",
+            subtitle = "Your summary for today",
+            onBack = onBack,
+            trailing = { JarvisStatusPill("AI Powered", JColors.Cyan) }
+        )
 
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(14.dp))
 
         // Companion chip
         GlassCard(modifier = Modifier.fillMaxWidth(), borderColor = JColors.Green.copy(alpha = 0.55f)) {
@@ -127,7 +100,7 @@ fun BriefingScreen(
                     .padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("●  COMPANION ONLINE", color = JColors.Green, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, modifier = Modifier.weight(1f))
+                Text("●  COMPANION ONLINE", color = JColors.Green, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.SansSerif, modifier = Modifier.weight(1f))
                 Text("›", color = JColors.Green, fontSize = 16.sp)
             }
         }
@@ -142,14 +115,14 @@ fun BriefingScreen(
                     color = JColors.Text,
                     fontSize = 17.sp,
                     fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace
+                    fontFamily = FontFamily.SansSerif
                 )
                 Spacer(Modifier.height(12.dp))
                 Text(
                     body,
                     color = JColors.CyanBright.copy(alpha = 0.92f),
                     fontSize = 12.sp,
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = FontFamily.SansSerif,
                     lineHeight = 18.sp
                 )
                 Spacer(Modifier.height(14.dp))
@@ -168,18 +141,18 @@ fun BriefingScreen(
                 Column(Modifier.padding(14.dp)) {
                     Text("◷", color = Color(0xFFA78BFA), fontSize = 18.sp)
                     Spacer(Modifier.height(8.dp))
-                    Text("PENDING", color = JColors.Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
-                    Text("$pending", color = JColors.Text, fontSize = 28.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
-                    Text("tasks / reminders", color = JColors.CyanSoft, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                    Text("PENDING", color = JColors.Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.SansSerif)
+                    Text("$pending", color = JColors.Text, fontSize = 28.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.SansSerif)
+                    Text("tasks / reminders", color = JColors.CyanSoft, fontSize = 10.sp, fontFamily = FontFamily.SansSerif)
                 }
             }
             GlassCard(modifier = Modifier.weight(1f)) {
                 Column(Modifier.padding(14.dp)) {
                     Text("◎", color = JColors.Green, fontSize = 18.sp)
                     Spacer(Modifier.height(8.dp))
-                    Text("SCORE", color = JColors.Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
-                    Text(if (loading) "…" else "$score%", color = JColors.Text, fontSize = 28.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
-                    Text("system health", color = JColors.CyanSoft, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                    Text("SCORE", color = JColors.Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.SansSerif)
+                    Text(if (loading) "…" else "$score%", color = JColors.Text, fontSize = 28.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.SansSerif)
+                    Text("system health", color = JColors.CyanSoft, fontSize = 10.sp, fontFamily = FontFamily.SansSerif)
                 }
             }
         }
@@ -210,9 +183,10 @@ fun BriefingScreen(
             "—  STAY INFORMED  ·  STAY AHEAD  —",
             color = JColors.Muted,
             fontSize = 10.sp,
-            fontFamily = FontFamily.Monospace,
+            fontFamily = FontFamily.SansSerif,
             modifier = Modifier.align(Alignment.CenterHorizontally)
         )
+        }
     }
 }
 
@@ -227,6 +201,6 @@ private fun Chip(text: String, icon: String) {
             .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text("$icon  $text", color = JColors.CyanBright, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+        Text("$icon  $text", color = JColors.CyanBright, fontSize = 11.sp, fontFamily = FontFamily.SansSerif)
     }
 }

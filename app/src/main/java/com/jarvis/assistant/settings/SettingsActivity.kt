@@ -57,22 +57,21 @@ class SettingsActivity : AppCompatActivity() {
         voiceAuth = VoiceAuthManager(this)
         setContentView(FrameLayout(this).apply {
             setBackgroundResource(R.drawable.glass_screen_bg)
-            addView(com.jarvis.assistant.ui.CornerFrameView(this@SettingsActivity))
             addView(buildUi())
         })
     }
 
-    private val cyan = Color.parseColor("#00D9FF")
-    private val cyanDim = Color.parseColor("#007A99")
-    private val hudText = Color.parseColor("#B8ECFF")
-    private val hudTextDim = Color.parseColor("#5A8A99")
-    private val bg = Color.parseColor("#03080E")
+    private val cyan = Color.parseColor("#38D6FF")
+    private val cyanDim = Color.parseColor("#7C5CFF")
+    private val hudText = Color.parseColor("#F2FBFF")
+    private val hudTextDim = Color.parseColor("#A9BCC6")
+    private val bg = Color.parseColor("#05060B")
 
     private fun hudButton(label: String, filled: Boolean = false, iconRes: Int? = null, onClick: () -> Unit) = Button(this).apply {
         text = label
         isAllCaps = false
         textSize = 15f
-        setTextColor(if (filled) Color.parseColor("#03080E") else cyan)
+        setTextColor(if (filled) Color.WHITE else cyan)
         background = ContextCompat.getDrawable(
             this@SettingsActivity,
             if (filled) R.drawable.glass_button_filled else R.drawable.glass_button_bg
@@ -106,7 +105,7 @@ class SettingsActivity : AppCompatActivity() {
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
                 setStroke(2, cyanDim)
-                setColor(Color.parseColor("#0A1825"))
+                setColor(Color.parseColor("#14FFFFFF"))
             }
             setPadding(20, 20, 20, 20)
         })
@@ -118,7 +117,7 @@ class SettingsActivity : AppCompatActivity() {
                 text = title
                 setTextColor(cyan)
                 textSize = 15f
-                typeface = Typeface.MONOSPACE
+                typeface = Typeface.DEFAULT
             })
             addView(TextView(this@SettingsActivity).apply {
                 text = subtitle
@@ -163,7 +162,7 @@ class SettingsActivity : AppCompatActivity() {
             this.text = "  ${text.uppercase()}"
             setTextColor(cyan)
             textSize = 14f
-            typeface = Typeface.MONOSPACE
+            typeface = Typeface.DEFAULT
             letterSpacing = 0.05f
         })
         val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
@@ -197,8 +196,8 @@ class SettingsActivity : AppCompatActivity() {
         setPadding(16, 32, 16, 32)
         background = GradientDrawable().apply {
             cornerRadius = 28f
-            setColor(if (selected) Color.parseColor("#1A00D9FF") else Color.TRANSPARENT)
-            setStroke(3, if (selected) cyan else Color.parseColor("#1A3040"))
+            setColor(if (selected) Color.parseColor("#2E38D6FF") else Color.TRANSPARENT)
+            setStroke(3, if (selected) cyan else Color.parseColor("#33FFFFFF"))
         }
         val lp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         lp.marginEnd = 12
@@ -212,7 +211,7 @@ class SettingsActivity : AppCompatActivity() {
             text = type.uppercase()
             setTextColor(if (selected) cyan else hudTextDim)
             textSize = 12f
-            typeface = Typeface.MONOSPACE
+            typeface = Typeface.DEFAULT
             gravity = Gravity.CENTER
             val tlp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
             tlp.topMargin = 8
@@ -232,14 +231,30 @@ class SettingsActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             addView(TextView(this@SettingsActivity).apply {
-                layoutParams = LinearLayout.LayoutParams(8, 48)
-                background = ContextCompat.getDrawable(this@SettingsActivity, R.drawable.hud_accent_bar)
+                text = "‹"
+                setTextColor(Color.parseColor("#E6FFFFFF"))
+                textSize = 24f
+                gravity = Gravity.CENTER
+                background = ContextCompat.getDrawable(this@SettingsActivity, R.drawable.bg_back_circle)
+                layoutParams = LinearLayout.LayoutParams(120, 120)
+                isClickable = true
+                setOnClickListener { finish() }
             })
-            addView(TextView(this@SettingsActivity).apply {
-                text = "  J.A.R.V.I.S — SETTINGS"
-                setTextColor(Color.WHITE)
-                textSize = 20f
-                typeface = Typeface.MONOSPACE
+            addView(LinearLayout(this@SettingsActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = 36 }
+                addView(TextView(this@SettingsActivity).apply {
+                    text = "Settings"
+                    setTextColor(Color.parseColor("#F2FBFF"))
+                    textSize = 21f
+                    typeface = Typeface.DEFAULT_BOLD
+                })
+                addView(TextView(this@SettingsActivity).apply {
+                    text = "J.A.R.V.I.S · preferences"
+                    setTextColor(Color.parseColor("#66FFFFFF"))
+                    textSize = 11.5f
+                    setPadding(0, 8, 0, 0)
+                })
             })
         })
 
@@ -517,33 +532,33 @@ class SettingsActivity : AppCompatActivity() {
             setPadding(pad, pad / 2, pad, pad / 2)
             background = GradientDrawable().apply {
                 cornerRadius = 28f
-                setColor(0xE0050E16.toInt())
-                setStroke(2, 0x9900D9FF.toInt())
+                setColor(0xE00A0B14.toInt())
+                setStroke(2, 0x5538D6FF.toInt())
             }
         }
         if (!message.isNullOrBlank()) {
             root.addView(TextView(this).apply {
                 text = message
-                setTextColor(0xFF5A8A99.toInt())
+                setTextColor(0xFFA9BCC6.toInt())
                 textSize = 12f
-                typeface = Typeface.MONOSPACE
+                typeface = Typeface.DEFAULT
                 setPadding(0, 0, 0, pad / 2)
             })
         }
         val input = EditText(this).apply {
             this.hint = hint
-            setHintTextColor(0xFF5A8A99.toInt())
-            setTextColor(0xFFE8FBFF.toInt())
+            setHintTextColor(0xFFA9BCC6.toInt())
+            setTextColor(0xFFF2FBFF.toInt())
             textSize = 16f
-            typeface = Typeface.MONOSPACE
+            typeface = Typeface.DEFAULT
             inputType = if (password)
                 android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
             else
                 android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
             background = GradientDrawable().apply {
                 cornerRadius = 20f
-                setColor(0x660A1825.toInt())
-                setStroke(2, 0x6600D9FF.toInt())
+                setColor(0x14FFFFFF.toInt())
+                setStroke(2, 0x3338D6FF.toInt())
             }
             setPadding(pad, pad * 2 / 3, pad, pad * 2 / 3)
         }
@@ -559,14 +574,14 @@ class SettingsActivity : AppCompatActivity() {
         dlg.setOnShowListener {
             dlg.window?.setBackgroundDrawable(GradientDrawable().apply {
                 cornerRadius = 32f
-                setColor(0xF003080E.toInt())
-                setStroke(2, 0xAA00D9FF.toInt())
+                setColor(0xF00A0B14.toInt())
+                setStroke(2, 0x8838D6FF.toInt())
             })
-            dlg.getButton(android.app.AlertDialog.BUTTON_POSITIVE)?.setTextColor(0xFF00D9FF.toInt())
-            dlg.getButton(android.app.AlertDialog.BUTTON_NEGATIVE)?.setTextColor(0xFF5A8A99.toInt())
+            dlg.getButton(android.app.AlertDialog.BUTTON_POSITIVE)?.setTextColor(0xFF38D6FF.toInt())
+            dlg.getButton(android.app.AlertDialog.BUTTON_NEGATIVE)?.setTextColor(0xFFA9BCC6.toInt())
             dlg.findViewById<TextView>(android.R.id.title)?.apply {
-                setTextColor(0xFF00D9FF.toInt())
-                typeface = Typeface.MONOSPACE
+                setTextColor(0xFF38D6FF.toInt())
+                typeface = Typeface.DEFAULT
             }
         }
         dlg.show()

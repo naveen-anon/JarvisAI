@@ -35,7 +35,7 @@ object JColors {
     val Panel = Color(0xFF0E1018)
     val Text = Color(0xFFF2FBFF)
     val TextDim = Color(0xFFA9BCC6)
-    val Muted = Color(0xFF3A4350)
+    val Muted = Color(0xFF6B6D73)
     // Frosted glass: light white veil over the dark backdrop (Siri-style).
     val GlassTop = Color(0x1FFFFFFF)
     val GlassBot = Color(0x0AFFFFFF)

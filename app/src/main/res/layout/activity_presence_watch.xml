@@ -2,7 +2,7 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#03080E">
+    android:background="#05060B">
 
     <androidx.camera.view.PreviewView
         android:id="@+id/previewWatch"
@@ -14,15 +14,15 @@
         android:layout_height="wrap_content"
         android:orientation="vertical"
         android:padding="14dp"
-        android:background="#E003080E">
+        android:background="#CC05060B">
 
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="PERIMETER · SECURITY WATCH"
-            android:textColor="#00D9FF"
-            android:textSize="14sp"
-            android:fontFamily="monospace"
+            android:text="Security Watch"
+            android:textColor="#F2FBFF"
+            android:textSize="20sp"
+            android:fontFamily="sans-serif"
             android:textStyle="bold"
             android:letterSpacing="0.06" />
 
@@ -32,9 +32,9 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
             android:text="ARMED · scanning"
-            android:textColor="#B8ECFF"
+            android:textColor="#F2FBFF"
             android:textSize="12sp"
-            android:fontFamily="monospace" />
+            android:fontFamily="sans-serif" />
 
         <TextView
             android:id="@+id/txtWatchMeta"
@@ -42,9 +42,9 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
             android:text="ON-DEVICE FACE ML · 10s ALERT COOLDOWN"
-            android:textColor="#5A8A99"
+            android:textColor="#A9BCC6"
             android:textSize="10sp"
-            android:fontFamily="monospace" />
+            android:fontFamily="sans-serif" />
     </LinearLayout>
 
     <TextView
@@ -55,8 +55,8 @@
         android:layout_margin="16dp"
         android:gravity="center"
         android:text="DISARM WATCH"
-        android:textColor="#03080E"
+        android:textColor="#FFFFFF"
         android:textStyle="bold"
-        android:fontFamily="monospace"
-        android:background="#00D9FF" />
+        android:fontFamily="sans-serif"
+        android:background="@drawable/glass_button_filled" />
 </FrameLayout>

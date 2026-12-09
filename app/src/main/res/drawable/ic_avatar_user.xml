@@ -5,17 +5,17 @@
     android:viewportWidth="48"
     android:viewportHeight="48">
     <path
-        android:fillColor="#0A1825"
-        android:strokeColor="#5A8A99"
+        android:fillColor="#0E1018"
+        android:strokeColor="#A9BCC6"
         android:strokeWidth="1.5"
         android:pathData="M24,4c11,0 20,9 20,20s-9,20 -20,20S4,35 4,24 13,4 24,4z"/>
     <!-- head -->
     <path
-        android:fillColor="#1A3040"
+        android:fillColor="#242A36"
         android:pathData="M24,14c4.5,0 8,3.5 8,8s-3.5,8 -8,8 -8,-3.5 -8,-8 3.5,-8 8,-8z"/>
     <!-- shoulders -->
     <path
-        android:fillColor="#1A3040"
+        android:fillColor="#242A36"
         android:pathData="M12,40c2,-7 7,-10 12,-10s10,3 12,10"/>
     <!-- face highlight -->
     <path
