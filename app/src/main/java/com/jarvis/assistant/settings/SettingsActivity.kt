@@ -261,6 +261,32 @@ class SettingsActivity : AppCompatActivity() {
         settings.setVoiceType("male")
 
         root.addView(sectionCard {
+            addView(sectionTitle("Wake Word", R.drawable.ic_mic))
+            addView(bodyText(
+                "With wake word ON, Jarvis keeps a low-power on-device listener armed so " +
+                "\"Hey Jarvis\" works in the background. The full command mic opens only " +
+                "after the wake word and closes as soon as the reply finishes. With it OFF, " +
+                "the background mic is not used — tap the reactor, widget, or notification " +
+                "to talk."
+            ))
+            lateinit var wakeToggle: Button
+            fun label() = "WAKE WORD: " + if (settings.getWakeWordEnabled()) "ON" else "OFF"
+            wakeToggle = hudButton(label(), filled = settings.getWakeWordEnabled()) {
+                val now = !settings.getWakeWordEnabled()
+                settings.setWakeWordEnabled(now)
+                settings.setBackgroundListen(now)
+                wakeToggle.text = label()
+                toast(if (now) "Say \"Hey Jarvis\" to wake me." else "Background mic off. Tap to talk.")
+                try {
+                    val i = Intent(this@SettingsActivity, com.jarvis.assistant.service.AssistantForegroundService::class.java)
+                    startForegroundService(i)
+                } catch (_: Exception) {}
+            }
+            addView(wakeToggle)
+            addView(bodyText("Note: Android shows a mic indicator while the wake word listener is armed."))
+        })
+
+        root.addView(sectionCard {
             addView(sectionTitle("Voice Speed"))
             val speedLabel = bodyText("${settings.getVoiceSpeed()}x")
             addView(speedLabel)

@@ -537,16 +537,13 @@ class AssistantForegroundService : Service() {
             cancelPendingWakeResume()
             try { openWake?.stop() } catch (_: Exception) {}
             try { porcupine.stop() } catch (_: Exception) {}
+            // Speak, then wait for TTS to actually finish before re-arming wake.
+            // (isSpeaking() is async for ElevenLabs/local engines.)
             tts.speak(speechText)
             listener?.onStateChanged(BrainState.IDLE)
-            // Command done → mic OFF → pure wake-word only (no continuous follow-up)
-            // Avoids background mic issues: "command ke baad mic band"
-            mainHandler.postDelayed({
-                if (!listenCycleRunning) {
-                    forceReleaseCommandMic()
-                    resumeWakeSoon(1200L)
-                }
-            }, 2800L)
+            // Command done → command mic off; wake word re-arms only after speech is quiet.
+            forceReleaseCommandMic()
+            resumeWakeSoon(900L)
         }
     }
 
