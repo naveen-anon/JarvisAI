@@ -26,7 +26,29 @@ and the wake engine could re-arm before cloud TTS had even started.
 
 ---
 
-## 🔄 Documentation sync pass
+## 🎨 Pass 8 — Siri-style UI polish
+
+The HUD was still very "Iron Man telemetry": monospace everywhere, a mechanical arc
+reactor, dense module tiles, and a flat dark background. Reworked into a calm,
+Siri-like assistant surface while keeping every action reachable.
+
+- **New home screen** (`JarvisHudScreen`): big greeting, living gradient **orb** that
+  breathes when idle, pulses with ripples + a reactive waveform ring while
+  listening/speaking, and orbits thinking dots while processing.
+- **Ambient aurora background** — soft drifting colour blobs behind the UI, tinted by
+  state (blue/violet idle, cyan listening, violet/pink thinking, mint speaking).
+- **Frosted glass language** — pill status chip, suggestion capsules, and a rounded
+  "Ask JARVIS" bar with a gradient mic button and mini equaliser.
+- **Typography** — system sans-serif with light/medium weights instead of monospace;
+  greeting, response text centered; all nine actions (Briefing, System, Chat, Vision,
+  Security, Stats, Clock, Vault, Settings) in a horizontally scrollable chip strip.
+- **Shared theme** (`JarvisTheme.kt`) updated for Stats/Security/Briefing/Clock/Core/
+  Vault screens: 24 dp frosted cards with a top specular edge, pill buttons, white
+  12 % hairline borders, softer palette (`#05060B` backdrop).
+- **Window chrome** (`themes.xml`) matches the new near-black backdrop and cyan accent.
+
+---
+
 
 README and the website were updated to catch up with features that had landed in code but
 weren't documented anywhere yet:

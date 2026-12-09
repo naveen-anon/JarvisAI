@@ -2,20 +2,20 @@
 <resources>
     <!-- Mark VII / Stark Industries — full bleed dark HUD theme -->
     <style name="Theme.Jarvis" parent="Theme.AppCompat.NoActionBar">
-        <item name="android:statusBarColor">#03080E</item>
-        <item name="android:navigationBarColor">#03080E</item>
-        <item name="android:windowBackground">#03080E</item>
+        <item name="android:statusBarColor">#05060B</item>
+        <item name="android:navigationBarColor">#05060B</item>
+        <item name="android:windowBackground">#05060B</item>
         <item name="android:windowDrawsSystemBarBackgrounds">true</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowTranslucentStatus">false</item>
         <item name="android:windowTranslucentNavigation">false</item>
 
-        <item name="colorPrimary">#00D9FF</item>
-        <item name="colorPrimaryDark">#03080E</item>
-        <item name="colorAccent">#FFAA00</item>
+        <item name="colorPrimary">#38D6FF</item>
+        <item name="colorPrimaryDark">#05060B</item>
+        <item name="colorAccent">#FFB01F</item>
 
-        <item name="android:colorBackground">#03080E</item>
-        <item name="android:textColorPrimary">#B8ECFF</item>
-        <item name="android:textColorSecondary">#5A8A99</item>
+        <item name="android:colorBackground">#05060B</item>
+        <item name="android:textColorPrimary">#F2FBFF</item>
+        <item name="android:textColorSecondary">#9BB3BF</item>
     </style>
 </resources>

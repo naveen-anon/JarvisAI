@@ -9,7 +9,10 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -52,11 +55,13 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jarvis.assistant.R
 import com.jarvis.assistant.ui.HudState
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
@@ -129,7 +134,7 @@ data class JarvisHudActions(
 /* ───────── Screen root ───────── */
 
 @Composable
-fun JarvisHudScreen(
+private fun LegacyHubScreen(
     ui: JarvisHudUiState,
     actions: JarvisHudActions,
     modifier: Modifier = Modifier
@@ -2473,5 +2478,509 @@ private fun NavItem(modifier: Modifier, icon: Int, label: String, onClick: () ->
         Icon(painterResource(icon), null, tint = NavyBlue, modifier = Modifier.size(18.dp))
         Spacer(Modifier.height(2.dp))
         Text(label, color = AmberDim, fontSize = 7.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+    }
+}
+
+/* ───────── Siri-style home (2026 polish) ───────── */
+
+private data class SiriPalette(
+    val a: Color,
+    val b: Color,
+    val c: Color,
+    val glow: Color
+)
+
+private fun siriPalette(state: HudState): SiriPalette = when (state) {
+    HudState.LISTENING -> SiriPalette(Color(0xFF3AD6FF), Color(0xFF1F7BFF), Color(0xFF8A5CFF), Color(0xFF3AD6FF))
+    HudState.THINKING, HudState.EXECUTING -> SiriPalette(Color(0xFF8A5CFF), Color(0xFFFF4FA3), Color(0xFF2E9BFF), Color(0xFF8A5CFF))
+    HudState.SPEAKING -> SiriPalette(Color(0xFF3BF0B0), Color(0xFF2E9BFF), Color(0xFF8A5CFF), Color(0xFF3BF0B0))
+    HudState.DONE -> SiriPalette(Color(0xFF3BF0B0), Color(0xFF3AD6FF), Color(0xFF8A5CFF), Color(0xFF3BF0B0))
+    HudState.ERROR -> SiriPalette(Color(0xFFFF5D6C), Color(0xFFFF9F43), Color(0xFFFF4FA3), Color(0xFFFF5D6C))
+    HudState.IDLE -> SiriPalette(Color(0xFF2E9BFF), Color(0xFF8A5CFF), Color(0xFF3AD6FF), Color(0xFF2E9BFF))
+}
+
+@Composable
+fun JarvisHudScreen(
+    ui: JarvisHudUiState,
+    actions: JarvisHudActions,
+    modifier: Modifier = Modifier
+) {
+    val palette = siriPalette(ui.hudState)
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    listOf(Color(0xFF05060B), Color(0xFF0A0B14), Color(0xFF05060B))
+                )
+            )
+    ) {
+        SiriAurora(ui.hudState, Modifier.fillMaxSize())
+
+        BoxWithConstraints(
+            Modifier
+                .fillMaxSize()
+                .padding(horizontal = 22.dp, vertical = 18.dp)
+        ) {
+            val orbSize = (maxHeight * 0.30f).coerceIn(156.dp, 232.dp)
+            Column(
+                Modifier.fillMaxSize(),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                SiriTopBar(ui, palette)
+                Spacer(Modifier.weight(0.9f))
+                SiriGreeting(ui)
+                Spacer(Modifier.height(24.dp))
+                SiriOrb(ui.hudState, actions.onTalk, Modifier.size(orbSize))
+                Spacer(Modifier.height(22.dp))
+                SiriResponseText(ui.response)
+                Spacer(Modifier.weight(1f))
+                SiriActionStrip(actions, palette)
+                Spacer(Modifier.height(14.dp))
+                SiriAskBar(ui.hudState, palette, actions.onTalk)
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    "Naveen Khatri  ·  J.A.R.V.I.S",
+                    color = Color.White.copy(alpha = 0.22f),
+                    fontSize = 9.sp,
+                    letterSpacing = 1.6.sp,
+                    fontFamily = FontFamily.SansSerif
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SiriTopBar(ui: JarvisHudUiState, palette: SiriPalette) {
+    val busy = ui.hudState != HudState.IDLE && ui.hudState != HudState.DONE
+    val label = ui.stateLabel
+        .ifBlank { "Standing by" }
+        .lowercase()
+        .replace("...", "…")
+        .replaceFirstChar { it.uppercase() }
+
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column {
+            Text(
+                "JARVIS",
+                color = Color.White.copy(alpha = 0.92f),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 6.sp,
+                fontFamily = FontFamily.SansSerif
+            )
+            Spacer(Modifier.height(3.dp))
+            Text(
+                "${batteryShort(ui.battery)}  ·  ${ui.network}",
+                color = Color.White.copy(alpha = 0.32f),
+                fontSize = 9.5.sp,
+                letterSpacing = 0.8.sp,
+                fontFamily = FontFamily.SansSerif
+            )
+        }
+        Row(
+            Modifier
+                .clip(RoundedCornerShape(20.dp))
+                .background(Color.White.copy(alpha = 0.06f))
+                .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(20.dp))
+                .padding(horizontal = 12.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            PulsingDot(if (busy) palette.a else Color(0xFF3BF0B0))
+            Spacer(Modifier.width(7.dp))
+            Text(
+                label,
+                color = Color.White.copy(alpha = 0.72f),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium,
+                fontFamily = FontFamily.SansSerif
+            )
+        }
+    }
+}
+
+private fun batteryShort(raw: String): String {
+    val pct = Regex("""(\d+)%""").find(raw)?.groupValues?.getOrNull(1) ?: return "—"
+    return "$pct%"
+}
+
+@Composable
+private fun SiriGreeting(ui: JarvisHudUiState) {
+    val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+    val hello = when {
+        hour < 12 -> "Good morning"
+        hour < 17 -> "Good afternoon"
+        else -> "Good evening"
+    }
+    val listening = ui.hudState == HudState.LISTENING
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            hello + ".",
+            color = Color.White.copy(alpha = 0.94f),
+            fontSize = 33.sp,
+            fontWeight = FontWeight.Light,
+            letterSpacing = (-0.4).sp,
+            fontFamily = FontFamily.SansSerif,
+            textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            if (listening) "I'm listening…" else "What can I do for you?",
+            color = Color.White.copy(alpha = 0.52f),
+            fontSize = 15.sp,
+            fontFamily = FontFamily.SansSerif,
+            textAlign = TextAlign.Center
+        )
+    }
+}
+
+@Composable
+private fun SiriAurora(state: HudState, modifier: Modifier = Modifier) {
+    val p = siriPalette(state)
+    val infinite = rememberInfiniteTransition(label = "siri_aurora")
+    val drift by infinite.animateFloat(
+        0f, 360f,
+        infiniteRepeatable(tween(30000, easing = LinearEasing)),
+        label = "siriDrift"
+    )
+    val breathe by infinite.animateFloat(
+        0.7f, 1f,
+        infiniteRepeatable(tween(5600, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "siriBreathe"
+    )
+    Canvas(modifier) {
+        val diag = kotlin.math.max(size.width, size.height)
+        val ang = Math.toRadians(drift.toDouble())
+        val c1 = Offset(
+            size.width * (0.5f + 0.30f * cos(ang).toFloat()),
+            size.height * (0.34f + 0.10f * sin(ang * 1.3).toFloat())
+        )
+        val c2 = Offset(
+            size.width * (0.5f - 0.32f * cos(ang * 0.8).toFloat()),
+            size.height * (0.70f - 0.09f * sin(ang * 1.1).toFloat())
+        )
+        drawCircle(
+            Brush.radialGradient(
+                listOf(p.a.copy(alpha = 0.17f * breathe), Color.Transparent),
+                c1, diag * 0.55f
+            ),
+            diag * 0.55f, c1
+        )
+        drawCircle(
+            Brush.radialGradient(
+                listOf(p.b.copy(alpha = 0.14f * breathe), Color.Transparent),
+                c2, diag * 0.50f
+            ),
+            diag * 0.50f, c2
+        )
+        val c3 = Offset(size.width * 0.12f, size.height * 0.12f)
+        drawCircle(
+            Brush.radialGradient(
+                listOf(p.c.copy(alpha = 0.07f), Color.Transparent),
+                c3, diag * 0.45f
+            ),
+            diag * 0.45f, c3
+        )
+    }
+}
+
+@Composable
+private fun SiriOrb(state: HudState, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val p = siriPalette(state)
+    val active = state == HudState.LISTENING || state == HudState.SPEAKING
+    val thinking = state == HudState.THINKING || state == HudState.EXECUTING
+    val infinite = rememberInfiniteTransition(label = "siri_orb_$state")
+    val spin by infinite.animateFloat(
+        0f, 360f,
+        infiniteRepeatable(tween(if (active) 7000 else 14000, easing = LinearEasing)),
+        label = "orbSpin"
+    )
+    val wave by infinite.animateFloat(
+        0f, 1f,
+        infiniteRepeatable(tween(if (active) 900 else 2400, easing = LinearEasing)),
+        label = "orbWave"
+    )
+    val breathe by infinite.animateFloat(
+        0.95f, 1.05f,
+        infiniteRepeatable(tween(2400, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "orbBreathe"
+    )
+    val ripple by infinite.animateFloat(
+        0f, 1f,
+        infiniteRepeatable(tween(2800, easing = LinearEasing)),
+        label = "orbRipple"
+    )
+
+    Box(
+        modifier.clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(Modifier.fillMaxSize()) {
+            val c = Offset(size.width / 2f, size.height / 2f)
+            val r = size.minDimension / 2f
+            val rad = (Math.PI / 180.0).toFloat()
+
+            // Soft halo
+            drawCircle(
+                Brush.radialGradient(
+                    listOf(p.glow.copy(alpha = 0.30f), p.b.copy(alpha = 0.08f), Color.Transparent),
+                    c, r * 1.25f
+                ),
+                r * 1.25f, c
+            )
+
+            // Listening / speaking ripples
+            if (active) {
+                for (i in 0 until 3) {
+                    val f = ((ripple + i / 3f) % 1f)
+                    drawCircle(
+                        p.a.copy(alpha = (1f - f) * 0.22f),
+                        r * (0.55f + f * 0.45f),
+                        c,
+                        style = Stroke(width = 1.dp.toPx())
+                    )
+                }
+            }
+
+            // Rotating colour blobs make the Siri-like orb
+            rotate(spin, c) {
+                val spots = listOf(
+                    Triple(p.a, 0f, 0.62f),
+                    Triple(p.b, 120f, 0.58f),
+                    Triple(p.c, 240f, 0.55f)
+                )
+                spots.forEach { (color, deg, rf) ->
+                    val a2 = deg * rad
+                    val off = Offset(
+                        c.x + cos(a2) * r * 0.17f,
+                        c.y + sin(a2) * r * 0.17f
+                    )
+                    drawCircle(
+                        Brush.radialGradient(
+                            listOf(
+                                color.copy(alpha = 0.92f),
+                                color.copy(alpha = 0.40f),
+                                Color.Transparent
+                            ),
+                            off, r * rf * breathe
+                        ),
+                        r * rf * breathe, off
+                    )
+                }
+            }
+
+            // Bright core
+            drawCircle(
+                Brush.radialGradient(
+                    listOf(
+                        Color.White.copy(alpha = 0.95f),
+                        p.a.copy(alpha = 0.5f),
+                        Color.Transparent
+                    ),
+                    c, r * 0.34f
+                ),
+                r * 0.34f, c
+            )
+
+            // Glass rim
+            drawCircle(
+                Color.White.copy(alpha = 0.12f),
+                r * 0.72f, c,
+                style = Stroke(width = 1.dp.toPx())
+            )
+
+            // Reactive waveform ring
+            if (active) {
+                val n = 44
+                for (i in 0 until n) {
+                    val angle = (i.toFloat() / n) * 2f * Math.PI.toFloat() + spin * rad * 0.4f
+                    val amp = 0.5f + 0.5f * sin(i * 0.55f + wave * 2f * Math.PI.toFloat())
+                    val inner = r * 0.84f
+                    val outer = r * (0.86f + 0.16f * amp)
+                    drawLine(
+                        p.a.copy(alpha = 0.35f + 0.55f * amp),
+                        Offset(c.x + cos(angle) * inner, c.y + sin(angle) * inner),
+                        Offset(c.x + cos(angle) * outer, c.y + sin(angle) * outer),
+                        strokeWidth = 1.6.dp.toPx(),
+                        cap = StrokeCap.Round
+                    )
+                }
+            }
+
+            // Thinking dots orbit
+            if (thinking) {
+                for (i in 0 until 3) {
+                    val angle = spin * 2f * rad + i * (2f * Math.PI.toFloat() / 3f)
+                    drawCircle(
+                        Color.White.copy(alpha = 0.9f),
+                        2.2.dp.toPx(),
+                        Offset(c.x + cos(angle) * r * 0.78f, c.y + sin(angle) * r * 0.78f)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SiriResponseText(response: String) {
+    val text = response.trim().removePrefix("[OFFLINE] ").trim()
+    val hasText = text.isNotEmpty() && text != "Online."
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            if (hasText) text else "Try “brief me”, “open WhatsApp”, or “battery status”.",
+            color = if (hasText) Color.White.copy(alpha = 0.80f) else Color.White.copy(alpha = 0.32f),
+            fontSize = if (hasText) 15.sp else 12.5.sp,
+            lineHeight = if (hasText) 21.sp else 18.sp,
+            textAlign = TextAlign.Center,
+            maxLines = 4,
+            overflow = TextOverflow.Ellipsis,
+            fontFamily = FontFamily.SansSerif
+        )
+    }
+}
+
+@Composable
+private fun SiriActionStrip(actions: JarvisHudActions, palette: SiriPalette) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        SiriActionChip(R.drawable.ic_info, "Briefing", palette, actions.onBriefing)
+        SiriActionChip(R.drawable.ic_cpu, "System", palette, actions.onSystem)
+        SiriActionChip(R.drawable.ic_chat, "Chat", palette, actions.onChat)
+        SiriActionChip(R.drawable.ic_eye, "Vision", palette, actions.onVision)
+        SiriActionChip(R.drawable.ic_shield, "Security", palette, actions.onSecurity)
+        SiriActionChip(R.drawable.ic_stats, "Stats", palette, actions.onStats)
+        SiriActionChip(R.drawable.ic_clock, "Clock", palette, actions.onClock)
+        SiriActionChip(R.drawable.ic_lock, "Vault", palette, actions.onPassword)
+        SiriActionChip(R.drawable.ic_settings, "Settings", palette, actions.onSettings)
+    }
+}
+
+@Composable
+private fun SiriActionChip(
+    icon: Int,
+    label: String,
+    palette: SiriPalette,
+    onClick: () -> Unit
+) {
+    val shape = RoundedCornerShape(20.dp)
+    Row(
+        Modifier
+            .height(38.dp)
+            .clip(shape)
+            .background(Color.White.copy(alpha = 0.06f))
+            .border(1.dp, Color.White.copy(alpha = 0.10f), shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 13.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            painterResource(icon),
+            contentDescription = null,
+            tint = palette.a,
+            modifier = Modifier.size(15.dp)
+        )
+        Spacer(Modifier.width(7.dp))
+        Text(
+            label,
+            color = Color.White.copy(alpha = 0.80f),
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            fontFamily = FontFamily.SansSerif
+        )
+    }
+}
+
+@Composable
+private fun SiriAskBar(state: HudState, palette: SiriPalette, onClick: () -> Unit) {
+    val active = state == HudState.LISTENING || state == HudState.SPEAKING
+    val shape = RoundedCornerShape(30.dp)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(60.dp)
+            .clip(shape)
+            .background(
+                Brush.horizontalGradient(
+                    listOf(Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.05f))
+                )
+            )
+            .border(1.dp, Color.White.copy(alpha = 0.14f), shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(Brush.linearGradient(listOf(palette.a, palette.b))),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_mic),
+                contentDescription = "Talk to Jarvis",
+                tint = Color.White,
+                modifier = Modifier.size(19.dp)
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Text(
+            when (state) {
+                HudState.LISTENING -> "Listening…"
+                HudState.THINKING, HudState.EXECUTING -> "Thinking…"
+                HudState.SPEAKING -> "Speaking…"
+                else -> "Ask JARVIS"
+            },
+            color = Color.White.copy(alpha = 0.86f),
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Medium,
+            fontFamily = FontFamily.SansSerif
+        )
+        Spacer(Modifier.weight(1f))
+        SiriMiniWave(active, palette.a, Modifier.padding(end = 6.dp))
+    }
+}
+
+@Composable
+private fun SiriMiniWave(active: Boolean, color: Color, modifier: Modifier = Modifier) {
+    val infinite = rememberInfiniteTransition(label = "siri_mini_wave")
+    val phase by infinite.animateFloat(
+        0f, 1f,
+        infiniteRepeatable(tween(if (active) 620 else 1800, easing = LinearEasing)),
+        label = "miniWavePhase"
+    )
+    Canvas(modifier.width(46.dp).height(18.dp)) {
+        val n = 5
+        val w = size.width / n
+        for (i in 0 until n) {
+            val amp = if (active) {
+                0.45f + 0.55f * abs(sin(i * 0.9f + phase * 6.28f))
+            } else {
+                0.12f + 0.10f * abs(sin(i * 0.7f + phase * 6.28f))
+            }
+            val h = size.height * amp
+            drawLine(
+                color.copy(alpha = if (active) 0.9f else 0.35f),
+                Offset(i * w + w / 2, size.height / 2 - h / 2),
+                Offset(i * w + w / 2, size.height / 2 + h / 2),
+                strokeWidth = w * 0.5f,
+                cap = StrokeCap.Round
+            )
+        }
     }
 }

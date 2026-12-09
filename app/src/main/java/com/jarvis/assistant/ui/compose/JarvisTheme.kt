@@ -22,32 +22,33 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 object JColors {
-    val Cyan = Color(0xFF00D9FF)
-    val CyanBright = Color(0xFFB8ECFF)
-    val CyanDim = Color(0xFF007A99)
-    val CyanSoft = Color(0xFF5A8A99)
-    val Amber = Color(0xFFFFAA00)
+    val Cyan = Color(0xFF38D6FF)
+    val CyanBright = Color(0xFFEAF8FF)
+    val CyanDim = Color(0xFF2B7F9E)
+    val CyanSoft = Color(0xFF9BB3BF)
+    val Amber = Color(0xFFFFB01F)
     val Orange = Color(0xFFFF8C00)
-    val Red = Color(0xFFFF6B6B)
-    val Green = Color(0xFF22C55E)
-    val Bg = Color(0xFF03080E)
-    val BgDeep = Color(0xFF01040A)
-    val Panel = Color(0xFF0A1825)
-    val Text = Color(0xFFE8FBFF)
-    val TextDim = Color(0xFF8AB4C0)
-    val Muted = Color(0xFF2A4A55)
-    val GlassTop = Color(0xCC0C1A28)
-    val GlassBot = Color(0x99050810)
+    val Red = Color(0xFFFF5D6C)
+    val Green = Color(0xFF3BF0B0)
+    val Bg = Color(0xFF05060B)
+    val BgDeep = Color(0xFF030409)
+    val Panel = Color(0xFF0E1018)
+    val Text = Color(0xFFF2FBFF)
+    val TextDim = Color(0xFFA9BCC6)
+    val Muted = Color(0xFF3A4350)
+    // Frosted glass: light white veil over the dark backdrop (Siri-style).
+    val GlassTop = Color(0x1FFFFFFF)
+    val GlassBot = Color(0x0AFFFFFF)
 }
 
 fun glassBrush() = Brush.verticalGradient(listOf(JColors.GlassTop, JColors.GlassBot))
-fun bgBrush() = Brush.verticalGradient(listOf(JColors.BgDeep, JColors.Bg, Color(0xFF061018)))
+fun bgBrush() = Brush.verticalGradient(listOf(JColors.BgDeep, JColors.Bg, Color(0xFF090A12)))
 
 @Composable
 fun GlassCard(
     modifier: Modifier = Modifier,
-    corner: Dp = 18.dp,
-    borderColor: Color = JColors.Cyan.copy(alpha = 0.55f),
+    corner: Dp = 24.dp,
+    borderColor: Color = Color.White.copy(alpha = 0.12f),
     content: @Composable () -> Unit
 ) {
     val shape = RoundedCornerShape(corner)
@@ -56,7 +57,19 @@ fun GlassCard(
             .clip(shape)
             .background(glassBrush())
             .border(1.dp, borderColor, shape)
-    ) { content() }
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color.White.copy(alpha = 0.22f), Color.Transparent)
+                    )
+                )
+        )
+        content()
+    }
 }
 
 @Composable
@@ -66,26 +79,27 @@ fun GlassButton(
     modifier: Modifier = Modifier,
     filled: Boolean = false
 ) {
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(24.dp)
     Box(
         modifier
             .height(48.dp)
             .clip(shape)
             .background(
-                if (filled) Brush.horizontalGradient(listOf(JColors.Cyan, Color(0xFF0099BB)))
+                if (filled) Brush.horizontalGradient(listOf(JColors.Cyan, Color(0xFF7C5CFF)))
                 else glassBrush()
             )
-            .border(1.dp, JColors.Cyan.copy(alpha = 0.55f), shape)
+            .border(1.dp, Color.White.copy(alpha = if (filled) 0.18f else 0.14f), shape)
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text,
-            color = if (filled) JColors.Bg else JColors.Cyan,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Bold,
-            fontFamily = FontFamily.Monospace
+            color = if (filled) Color.White else JColors.Text.copy(alpha = 0.9f),
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Medium,
+            fontFamily = FontFamily.SansSerif,
+            letterSpacing = 0.2.sp
         )
     }
 }
@@ -95,10 +109,10 @@ fun HudTitle(text: String, modifier: Modifier = Modifier) {
     Text(
         text,
         modifier = modifier,
-        color = JColors.Cyan,
+        color = JColors.Text,
         fontSize = 18.sp,
-        fontWeight = FontWeight.Bold,
-        fontFamily = FontFamily.Monospace,
-        letterSpacing = 1.sp
+        fontWeight = FontWeight.SemiBold,
+        fontFamily = FontFamily.SansSerif,
+        letterSpacing = 0.2.sp
     )
 }
