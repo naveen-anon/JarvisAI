@@ -72,7 +72,9 @@ class AssistantForegroundService : Service() {
 
     var listener: AssistantListener? = null
     private var lastListenCycleMs = 0L
-    private var listenCycleRunning = false
+    @Volatile private var listenCycleRunning = false
+    @Volatile private var wakeArming = false
+    private var resumeWakeRunnable: Runnable? = null
 
     interface AssistantListener {
         fun onStateChanged(state: BrainState)
@@ -83,6 +85,15 @@ class AssistantForegroundService : Service() {
     companion object {
         const val CHANNEL_ID = "jarvis_channel"
         const val NOTIF_ID = 101
+        private const val QUIET_POLL_MS = 500L
+        private const val MAX_QUIET_RETRIES = 24
+    }
+
+    /** True while any TTS engine is talking or fetching cloud audio. */
+    private fun isTtsSpeaking(): Boolean = try {
+        if (::tts.isInitialized) tts.isSpeaking() else false
+    } catch (_: Exception) {
+        false
     }
 
     override fun onCreate() {
@@ -125,12 +136,15 @@ class AssistantForegroundService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         startForeground(NOTIF_ID, buildNotification("J.A.R.V.I.S. online — say Hey Jarvis"))
-        // Siri-style: on-device KWS only (not continuous Google STT).
-        try { stt.stopContinuous() } catch (_: Exception) {}
-        startWakeWordListening()
         val action = intent?.action
         if (action == com.jarvis.assistant.widget.JarvisWidgetActionReceiver.ACTION_START_LISTENING) {
+            // Explicit user action (widget/notification) — open command mic.
             startListeningCycle()
+        } else {
+            // Normal service (re)start: arm wake word only if not already listening.
+            if (!listenCycleRunning) {
+                resumeWakeSoon(600L)
+            }
         }
         return START_STICKY
     }
@@ -144,6 +158,12 @@ class AssistantForegroundService : Service() {
         try { clapDetector.stop() } catch (_: Exception) {}
     }
 
+    private fun cancelPendingWakeResume() {
+        resumeWakeRunnable?.let { mainHandler.removeCallbacks(it) }
+        resumeWakeRunnable = null
+        wakeArming = false
+    }
+
     /**
      * Pure on-device keyword spotting only.
      * - OpenWakeWord: "Hey Jarvis"
@@ -152,21 +172,40 @@ class AssistantForegroundService : Service() {
      * On detection → startListeningCycle() (one-shot command listen).
      */
     private fun startWakeWordListening() {
+        if (listenCycleRunning) {
+            android.util.Log.d("JarvisService", "Skip wake arm — command cycle active")
+            return
+        }
+        if (isTtsSpeaking()) {
+            android.util.Log.d("JarvisService", "Skip wake arm — TTS still speaking")
+            resumeWakeSoon(700L)
+            return
+        }
         val sm = com.jarvis.assistant.util.SettingsManager(this)
         if (!sm.getBackgroundListen() && !sm.getWakeWordEnabled()) {
             android.util.Log.i("JarvisService", "Wake off in settings")
+            updateNotification("Wake word off — tap Listen")
             return
         }
-        listenCycleRunning = false
-        // Always kill continuous STT — we never want it for background wake
+        // Always kill continuous STT — we never want it for background wake.
         try { stt.stopContinuous() } catch (_: Exception) {}
         try { porcupine.stop() } catch (_: Exception) {}
         try { openWake?.stop() } catch (_: Exception) {}
         try { Thread.sleep(250) } catch (_: Exception) {}
 
-        val onWake: () -> Unit = {
+        val onWake: () -> Unit = onWake@{
             mainHandler.post {
+                if (listenCycleRunning) return@post
+                if (isTtsSpeaking()) {
+                    android.util.Log.i("JarvisService", "Wake ignored — TTS still speaking")
+                    return@post
+                }
+                val now = System.currentTimeMillis()
+                // Guard against duplicate wake callbacks / echoes.
+                if (now - lastListenCycleMs < 2500L) return@post
                 android.util.Log.i("JarvisService", "Wake word detected → listening cycle")
+                cancelPendingWakeResume()
+                // Stop wake engines immediately so only command STT owns the mic.
                 try { openWake?.stop() } catch (_: Exception) {}
                 try { porcupine.stop() } catch (_: Exception) {}
                 startListeningCycle()
@@ -247,23 +286,52 @@ class AssistantForegroundService : Service() {
     }
 
     private fun resumeWakeSoon(delayMs: Long = 1800L) {
-        mainHandler.postDelayed({
-            try {
-                // Critical: Google STT must be fully stopped before OpenWakeWord takes AudioRecord
-                forceReleaseCommandMic()
-                // Small gap so AudioRecord is free
-                mainHandler.postDelayed({
-                    try {
-                        startWakeWordListening()
-                        android.util.Log.i("JarvisService", "Hey Jarvis wake armed")
-                    } catch (e: Exception) {
-                        android.util.Log.w("JarvisService", "resume wake: " + e.message)
-                    }
-                }, 350L)
-            } catch (e: Exception) {
-                android.util.Log.w("JarvisService", "resume wake: " + e.message)
+        scheduleWakeArm(delayMs)
+    }
+
+    /**
+     * Arm the wake engine only once TTS has gone quiet, so the reply audio can never
+     * be picked up as a fresh "Hey Jarvis". Overlapping requests collapse into one
+     * pending arm via [resumeWakeRunnable].
+     */
+    private fun scheduleWakeArm(delayMs: Long, quietAttempt: Int = 0) {
+        resumeWakeRunnable?.let { mainHandler.removeCallbacks(it) }
+        val runnable = object : Runnable {
+            override fun run() {
+                resumeWakeRunnable = null
+                if (listenCycleRunning || wakeArming) return
+                if (isTtsSpeaking() && quietAttempt < MAX_QUIET_RETRIES) {
+                    scheduleWakeArm(QUIET_POLL_MS, quietAttempt + 1)
+                    return
+                }
+                wakeArming = true
+                try {
+                    // Critical: Google STT must be fully stopped before OpenWakeWord takes AudioRecord
+                    forceReleaseCommandMic()
+                    // Small gap so AudioRecord is free
+                    mainHandler.postDelayed({
+                        if (listenCycleRunning) {
+                            // A user tap / new command started meanwhile — stay quiet.
+                            wakeArming = false
+                            return@postDelayed
+                        }
+                        try {
+                            startWakeWordListening()
+                            android.util.Log.i("JarvisService", "Hey Jarvis wake armed")
+                        } catch (e: Exception) {
+                            android.util.Log.w("JarvisService", "resume wake: " + e.message)
+                        } finally {
+                            wakeArming = false
+                        }
+                    }, 350L)
+                } catch (e: Exception) {
+                    wakeArming = false
+                    android.util.Log.w("JarvisService", "resume wake: " + e.message)
+                }
             }
-        }, delayMs)
+        }
+        resumeWakeRunnable = runnable
+        mainHandler.postDelayed(runnable, delayMs)
     }
 
 
@@ -328,6 +396,8 @@ class AssistantForegroundService : Service() {
         }
         lastListenCycleMs = now
         listenCycleRunning = true
+        // A delayed wake re-arm must not race this explicit listen cycle.
+        cancelPendingWakeResume()
 
         // Hold wake engines OFF for entire command window
         try { openWake?.stop() } catch (_: Exception) {}
@@ -420,8 +490,19 @@ class AssistantForegroundService : Service() {
             }
         }
 
-        // After Yes sir finishes, open long STT window
-        mainHandler.postDelayed({ beginStt(false) }, 1600L)
+        // Wait for the "Yes sir" ack to finish (cloud TTS can start late) before
+        // opening the STT window, so the recognizer never hears the ack itself.
+        fun beginSttWhenQuiet(attempt: Int = 0) {
+            mainHandler.postDelayed({
+                if (!listenCycleRunning) return@postDelayed
+                if (isTtsSpeaking() && attempt < MAX_QUIET_RETRIES) {
+                    beginSttWhenQuiet(attempt + 1)
+                } else {
+                    beginStt(false)
+                }
+            }, if (attempt == 0) 1600L else QUIET_POLL_MS)
+        }
+        beginSttWhenQuiet()
     }
 
 
@@ -451,6 +532,11 @@ class AssistantForegroundService : Service() {
             } else {
                 resultText
             }
+            // Silence the wake engine while the reply is spoken. It is re-armed below
+            // once TTS goes quiet, so JARVIS can't hear its own reply.
+            cancelPendingWakeResume()
+            try { openWake?.stop() } catch (_: Exception) {}
+            try { porcupine.stop() } catch (_: Exception) {}
             tts.speak(speechText)
             listener?.onStateChanged(BrainState.IDLE)
             // Command done → mic OFF → pure wake-word only (no continuous follow-up)

@@ -15,6 +15,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Cloud TTS via ElevenLabs — natural / cinematic Jarvis-style voice.
@@ -31,7 +32,9 @@ class ElevenLabsTtsClient(private val context: Context) {
         .readTimeout(45, TimeUnit.SECONDS)
         .build()
 
-    private var player: MediaPlayer? = null
+    @Volatile private var player: MediaPlayer? = null
+    /** True from the moment a request starts until its audio begins playing. */
+    private val pending = AtomicBoolean(false)
 
     val isConfigured: Boolean
         get() = BuildConfig.ELEVENLABS_API_KEY.trim().isNotEmpty()
@@ -66,6 +69,9 @@ class ElevenLabsTtsClient(private val context: Context) {
         // Free tier: keep requests short
         val clipped = if (cleaned.length > 2500) cleaned.take(2500) else cleaned
 
+        // Treat the network/synthesis window as "speaking" too, otherwise the wake
+        // engine could re-arm during the request and hear the reply when it starts.
+        pending.set(true)
         try {
             val bodyJson = JSONObject().apply {
                 put("text", clipped)
@@ -105,6 +111,8 @@ class ElevenLabsTtsClient(private val context: Context) {
         } catch (e: Exception) {
             Log.e(TAG, "ElevenLabs speak failed: ${e.message}", e)
             false
+        } finally {
+            pending.set(false)
         }
     }
 
@@ -141,6 +149,13 @@ class ElevenLabsTtsClient(private val context: Context) {
             Log.e(TAG, "MediaPlayer failed: ${e.message}")
             player = null
         }
+    }
+
+    /** True while a request is in flight or synthesized audio is still playing. */
+    fun isPlaying(): Boolean = pending.get() || try {
+        player?.isPlaying == true
+    } catch (_: Exception) {
+        false
     }
 
     fun stop() {

@@ -170,6 +170,17 @@ class TextToSpeechHelper(context: Context) {
         try { eleven.stop() } catch (_: Exception) {}
     }
 
+    /** True while any engine (cloud request, Piper, or Android TTS) is producing speech. */
+    fun isSpeaking(): Boolean {
+        if (eleven.isPlaying()) return true
+        if (piper.isSpeaking()) return true
+        return try {
+            androidTts?.isSpeaking == true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     fun stop() {
         stopLocalEngines()
     }

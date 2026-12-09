@@ -95,6 +95,12 @@ class PiperTtsEngine(private val context: Context) {
         }
     }
 
+    fun isSpeaking(): Boolean = speaking.get() || try {
+        player?.isPlaying == true
+    } catch (_: Exception) {
+        false
+    }
+
     fun stop() {
         try {
             player?.let {

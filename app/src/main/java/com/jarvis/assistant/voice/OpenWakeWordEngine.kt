@@ -18,6 +18,9 @@ class OpenWakeWordEngine(private val context: Context) {
     private var collectJob: Job? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    @Volatile private var running = false
+    @Volatile private var lastFireMs = 0L
+
     fun start(onWake: () -> Unit): Boolean {
         return try {
             stop()
@@ -25,35 +28,52 @@ class OpenWakeWordEngine(private val context: Context) {
                 WakeWordModel(
                     name = "Hey Jarvis",
                     modelPath = "hey_jarvis.onnx",
-                    // 0.15–0.25 is a good balance; lower = more sensitive
-                    threshold = 0.18f
+                    // Higher = stricter. 0.45 rejects most TV/noise false positives.
+                    threshold = MIN_SCORE
                 )
             )
             val eng = WakeWordEngine(
                 context = context.applicationContext,
                 models = models,
                 detectionMode = DetectionMode.SINGLE_BEST,
-                detectionCooldownMs = 1500L
+                detectionCooldownMs = COOLDOWN_MS
             )
             engine = eng
             eng.start()
+            running = true
+            lastFireMs = 0L
             collectJob = scope.launch {
                 eng.detections
                     .catch { e -> Log.e(TAG, "detections error", e) }
                     .collect { det ->
+                        val now = System.currentTimeMillis()
+                        // Second gate: model threshold + own score check + debounce.
+                        if (det.score < MIN_SCORE) {
+                            Log.d(TAG, "ignored low score=${det.score}")
+                            return@collect
+                        }
+                        if (now - lastFireMs < COOLDOWN_MS) {
+                            Log.d(TAG, "ignored debounce score=${det.score}")
+                            return@collect
+                        }
+                        lastFireMs = now
                         Log.i(TAG, "wake detected: " + det.model.name + " score=" + det.score)
                         onWake()
                     }
             }
-            Log.i(TAG, "started — say Hey Jarvis")
+            Log.i(TAG, "started — say Hey Jarvis (threshold=$MIN_SCORE)")
             true
         } catch (e: Exception) {
             Log.e(TAG, "start failed: " + e.message, e)
+            running = false
             false
         }
     }
 
+    fun isRunning(): Boolean = running && engine != null
+
     fun stop() {
+        running = false
         try { collectJob?.cancel() } catch (_: Exception) {}
         collectJob = null
         try { engine?.stop() } catch (_: Exception) {}
@@ -63,5 +83,7 @@ class OpenWakeWordEngine(private val context: Context) {
 
     companion object {
         private const val TAG = "OpenWakeWord"
+        private const val MIN_SCORE = 0.45f
+        private const val COOLDOWN_MS = 2500L
     }
 }

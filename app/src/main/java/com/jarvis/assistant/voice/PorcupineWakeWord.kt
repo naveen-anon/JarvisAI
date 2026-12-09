@@ -21,7 +21,7 @@ import com.jarvis.assistant.BuildConfig
 class PorcupineWakeWord(private val context: Context) {
 
     private var manager: PorcupineManager? = null
-    private var started = false
+    @Volatile private var started = false
 
     val isAvailable: Boolean
         get() = accessKey.isNotBlank()
@@ -51,7 +51,8 @@ class PorcupineWakeWord(private val context: Context) {
             manager = PorcupineManager.Builder()
                 .setAccessKey(accessKey)
                 .setKeyword(Porcupine.BuiltInKeyword.JARVIS)
-                .setSensitivity(0.55f)
+                // Stricter than default: fewer false "Jarvis" wakes from TV/noise.
+                .setSensitivity(0.40f)
                 .setErrorCallback(errorCallback)
                 .build(context, wakeCallback)
             manager?.start()

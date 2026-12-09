@@ -4,6 +4,28 @@ This document lists what was broken, what was fixed, and what was added across p
 
 ---
 
+## 🔄 Pass 7 — No self-wake + quieter wake engine
+
+JARVIS would sometimes wake itself while talking (its own reply contains "Jarvis"/"sir"),
+and the wake engine could re-arm before cloud TTS had even started.
+
+- **Wake ignored while speaking** — `onWake` now checks `TextToSpeechHelper.isSpeaking()`
+  and drops detections that arrive during a reply or proactive alert.
+- **Re-arm only after TTS goes quiet** — `resumeWakeSoon()` now polls TTS state
+  (`QUIET_POLL_MS`, bounded to ~12 s) instead of arming on a fixed delay.
+- **ElevenLabs request window counts as speaking** — an in-flight cloud request is
+  reported as "playing" so the wake engine can't arm between request and playback.
+- **"Yes sir" ack must finish first** — the STT window opens only after the ack has
+  finished, even when cloud voice latency delays playback past the old 1.6 s delay.
+- **No stale re-arm races** — pending wake re-arms are cancelled on explicit
+  Listen/wake taps, and the wake engine is stopped while a reply is spoken.
+- **Stricter detection** — OpenWakeWord threshold raised to **0.45** with its own
+  score gate + **2.5 s** debounce; Porcupine sensitivity lowered to **0.40**.
+  `OpenWakeWordEngine.isRunning()` / `PiperTtsEngine.isSpeaking()` /
+  `ElevenLabsTtsClient.isPlaying()` expose engine state for these checks.
+
+---
+
 ## 🔄 Documentation sync pass
 
 README and the website were updated to catch up with features that had landed in code but
