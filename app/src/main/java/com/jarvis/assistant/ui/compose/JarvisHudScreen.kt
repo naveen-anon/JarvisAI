@@ -3021,45 +3021,45 @@ private fun SiriModulesSheet(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                 JarvisQuickAction(
                     R.drawable.ic_info, "Briefing", palette.b,
-                    { onDismiss(); actions.onBriefing }, Modifier.weight(1f), minHeight = 72.dp
+                    { onDismiss(); actions.onBriefing() }, Modifier.weight(1f), minHeight = 72.dp
                 )
                 JarvisQuickAction(
                     R.drawable.ic_chat, "Chat", palette.a,
-                    { onDismiss(); actions.onChat }, Modifier.weight(1f), minHeight = 72.dp
+                    { onDismiss(); actions.onChat() }, Modifier.weight(1f), minHeight = 72.dp
                 )
                 JarvisQuickAction(
                     R.drawable.ic_eye, "Vision", palette.c,
-                    { onDismiss(); actions.onVision }, Modifier.weight(1f), minHeight = 72.dp
+                    { onDismiss(); actions.onVision() }, Modifier.weight(1f), minHeight = 72.dp
                 )
             }
             Spacer(Modifier.height(9.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                 JarvisQuickAction(
                     R.drawable.ic_cpu, "System", palette.a,
-                    { onDismiss(); actions.onSystem }, Modifier.weight(1f), minHeight = 72.dp
+                    { onDismiss(); actions.onSystem() }, Modifier.weight(1f), minHeight = 72.dp
                 )
                 JarvisQuickAction(
                     R.drawable.ic_shield, "Security", palette.b,
-                    { onDismiss(); actions.onSecurity }, Modifier.weight(1f), minHeight = 72.dp
+                    { onDismiss(); actions.onSecurity() }, Modifier.weight(1f), minHeight = 72.dp
                 )
                 JarvisQuickAction(
                     R.drawable.ic_stats, "Stats", palette.c,
-                    { onDismiss(); actions.onStats }, Modifier.weight(1f), minHeight = 72.dp
+                    { onDismiss(); actions.onStats() }, Modifier.weight(1f), minHeight = 72.dp
                 )
             }
             Spacer(Modifier.height(9.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                 JarvisQuickAction(
                     R.drawable.ic_clock, "Clock", palette.a,
-                    { onDismiss(); actions.onClock }, Modifier.weight(1f), minHeight = 72.dp
+                    { onDismiss(); actions.onClock() }, Modifier.weight(1f), minHeight = 72.dp
                 )
                 JarvisQuickAction(
                     R.drawable.ic_lock, "Vault", palette.b,
-                    { onDismiss(); actions.onPassword }, Modifier.weight(1f), minHeight = 72.dp
+                    { onDismiss(); actions.onPassword() }, Modifier.weight(1f), minHeight = 72.dp
                 )
                 JarvisQuickAction(
                     R.drawable.ic_settings, "Settings", palette.c,
-                    { onDismiss(); actions.onSettings }, Modifier.weight(1f), minHeight = 72.dp
+                    { onDismiss(); actions.onSettings() }, Modifier.weight(1f), minHeight = 72.dp
                 )
             }
         }
