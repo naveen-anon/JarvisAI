@@ -25,6 +25,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.jarvis.assistant.R
+import com.jarvis.assistant.util.AppIconManager
 import com.jarvis.assistant.util.PersistentMemory
 import com.jarvis.assistant.util.SettingsManager
 import com.jarvis.assistant.voice.TextToSpeechHelper
@@ -277,6 +278,9 @@ class SettingsActivity : AppCompatActivity() {
             addView(linkRow(R.drawable.ic_feedback, "SEND FEEDBACK", "Help improve J.A.R.V.I.S") {
                 startActivity(Intent(this@SettingsActivity, FeedbackActivity::class.java))
             })
+            addView(linkRow(R.drawable.ic_feedback, "APP ICON", "Pick any of 21 launcher icons") {
+                showIconPicker()
+            })
         })
 
         // Voice Type selector removed — only male/JARVIS voice is used
@@ -527,6 +531,60 @@ class SettingsActivity : AppCompatActivity() {
             toast("Voice enrolled and voice lock enabled.")
         }
     }
+
+    private fun showIconPicker() {
+        val currentAlias = AppIconManager.current(this).alias
+        val cols = 4
+        val grid = android.widget.GridLayout(this).apply {
+            columnCount = cols
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+        }
+        var dlg: android.app.AlertDialog? = null
+        AppIconManager.ALL.forEach { icon ->
+            val selected = icon.alias == currentAlias
+            val iv = ImageView(this).apply {
+                setImageResource(icon.previewRes)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                contentDescription = icon.name
+                setPadding(dp(4), dp(4), dp(4), dp(4))
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(14).toFloat()
+                    setColor(if (selected) 0x2238D6FF else 0x0AFFFFFF)
+                    setStroke(if (selected) 3 else 1, if (selected) 0xFF38D6FF.toInt() else 0x3338D6FF)
+                }
+                layoutParams = android.widget.GridLayout.LayoutParams().apply {
+                    width = dp(68); height = dp(76)
+                    setMargins(dp(4), dp(4), dp(4), dp(4))
+                }
+                setOnClickListener {
+                    if (!selected) {
+                        AppIconManager.apply(this@SettingsActivity, icon)
+                        toast("Icon changed: ${icon.name}. Launcher mein refresh hone mein kuch second lag sakte hain.")
+                    }
+                    dlg?.dismiss()
+                }
+            }
+            grid.addView(iv)
+        }
+        val scroll = ScrollView(this).apply { addView(grid) }
+        val d = android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("App Icon")
+            .setView(scroll)
+            .setNegativeButton("Close", null)
+            .create()
+        dlg = d
+        d.setOnShowListener {
+            d.window?.setBackgroundDrawable(GradientDrawable().apply {
+                cornerRadius = 32f
+                setColor(0xF00A0B14.toInt())
+                setStroke(2, 0x8838D6FF.toInt())
+            })
+            d.getButton(android.app.AlertDialog.BUTTON_NEGATIVE)?.setTextColor(0xFFA9BCC6.toInt())
+            d.findViewById<TextView>(android.R.id.title)?.setTextColor(0xFF38D6FF.toInt())
+        }
+        d.show()
+    }
+
 
     private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
 
