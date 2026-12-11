@@ -146,7 +146,10 @@ class AssistantForegroundService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        startForeground(NOTIF_ID, buildNotification("J.A.R.V.I.S. online — say Hey Jarvis"))
+        if (!startForegroundSafely()) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
         val action = intent?.action
         if (action == com.jarvis.assistant.widget.JarvisWidgetActionReceiver.ACTION_START_LISTENING) {
             // Explicit user action (widget/notification) — open command mic.
@@ -160,6 +163,37 @@ class AssistantForegroundService : Service() {
         return START_STICKY
     }
 
+
+    private fun wakeStamp(): String =
+        java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date())
+
+    /**
+     * Android 14 refuses a microphone foreground service when RECORD_AUDIO is not granted
+     * (SecurityException) — that used to kill the service silently so wake never armed.
+     */
+    private fun startForegroundSafely(): Boolean {
+        return try {
+            val n = buildNotification("J.A.R.V.I.S. online — say Hey Jarvis")
+            if (Build.VERSION.SDK_INT >= 30) {
+                startForeground(
+                    NOTIF_ID, n,
+                    android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+                )
+            } else {
+                startForeground(NOTIF_ID, n)
+            }
+            true
+        } catch (e: Exception) {
+            android.util.Log.e("JarvisService", "startForeground failed: ${e.message}", e)
+            try {
+                com.jarvis.assistant.util.SettingsManager(this).setWakeStatus(
+                    "Service could not start (" + e.javaClass.simpleName +
+                        ") — allow the Microphone permission for Jarvis"
+                )
+            } catch (_: Exception) {}
+            false
+        }
+    }
 
     /** Stop every continuous mic owner (OpenWakeWord, Porcupine, Google STT continuous). */
     private fun releaseAllMics() {
@@ -193,8 +227,18 @@ class AssistantForegroundService : Service() {
             return
         }
         val sm = com.jarvis.assistant.util.SettingsManager(this)
+        if (androidx.core.content.ContextCompat.checkSelfPermission(
+                this, android.Manifest.permission.RECORD_AUDIO
+            ) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            android.util.Log.w("JarvisService", "RECORD_AUDIO missing — wake cannot arm")
+            sm.setWakeStatus("Microphone permission missing — allow it in Android app settings")
+            updateNotification("Mic permission needed — open Jarvis")
+            return
+        }
         if (!sm.getBackgroundListen() && !sm.getWakeWordEnabled()) {
             android.util.Log.i("JarvisService", "Wake off in settings")
+            sm.setWakeStatus("Wake word is OFF in settings")
             updateNotification("Wake word off — tap Listen")
             return
         }
@@ -230,15 +274,21 @@ class AssistantForegroundService : Service() {
             if (openWake == null) {
                 openWake = com.jarvis.assistant.voice.OpenWakeWordEngine(this)
             }
-            val started = openWake?.start(onWake) == true
+            val started = openWake?.start(onWake, sm.getWakeThreshold()) == true
             if (started) {
                 android.util.Log.i("JarvisService", "OpenWakeWord armed — say \"Hey Jarvis\"")
+                sm.setWakeStatus(
+                    "ARMED — say \"Hey Jarvis\" (since " + wakeStamp() +
+                        ", threshold " + sm.getWakeThreshold() + ")"
+                )
                 updateNotification("J.A.R.V.I.S. online — say Hey Jarvis")
                 return
             }
             android.util.Log.w("JarvisService", "OpenWakeWord failed to start")
-        } catch (e: Exception) {
-            android.util.Log.e("JarvisService", "OpenWakeWord error: ${e.message}")
+            sm.setWakeStatus("OpenWakeWord failed: " + (openWake?.lastError ?: "unknown error"))
+        } catch (t: Throwable) {
+            android.util.Log.e("JarvisService", "OpenWakeWord error: ${t.message}")
+            sm.setWakeStatus("OpenWakeWord error: " + t.javaClass.simpleName)
         }
 
         // 2) Fallback: Porcupine (needs AccessKey, built-in "JARVIS")
@@ -252,6 +302,7 @@ class AssistantForegroundService : Service() {
                 )
                 if (started) {
                     android.util.Log.i("JarvisService", "Porcupine armed — say \"Jarvis\"")
+                    sm.setWakeStatus("ARMED (Porcupine) — say \"Jarvis\" since " + wakeStamp())
                     updateNotification("J.A.R.V.I.S. online — say Jarvis")
                     return
                 }
@@ -268,6 +319,10 @@ class AssistantForegroundService : Service() {
             "No wake engine available. Use notification Listen button or widget."
         )
         updateNotification("J.A.R.V.I.S. online — tap Listen (wake engines offline)")
+        sm.setWakeStatus(
+            "No wake engine running" +
+                (openWake?.lastError?.let { " — $it" } ?: "") + ". Tap Listen to talk."
+        )
     }
 
     /** @deprecated Continuous STT wake is disabled. Kept only for emergency manual recovery. */

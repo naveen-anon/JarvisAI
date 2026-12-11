@@ -78,6 +78,14 @@ class SettingsManager(context: Context) {
     fun getWakeWordEnabled(): Boolean = prefs.getBoolean("wake_word", true)
     fun setWakeWordEnabled(v: Boolean) = prefs.edit().putBoolean("wake_word", v).apply()
 
+    /** Wake-word score needed to fire (lower = more sensitive). HIGH 0.20 / MEDIUM 0.30 / LOW 0.45. */
+    fun getWakeThreshold(): Float = prefs.getFloat("wake_threshold", 0.30f)
+    fun setWakeThreshold(v: Float) = prefs.edit().putFloat("wake_threshold", v).apply()
+
+    /** Human-readable wake engine state, written by the service, shown in Settings. */
+    fun getWakeStatus(): String = prefs.getString("wake_status", "Not started yet") ?: "Not started yet"
+    fun setWakeStatus(s: String) = prefs.edit().putString("wake_status", s).apply()
+
     fun getBackgroundListen(): Boolean = prefs.getBoolean("background_listen", true)
     
     /** Google STT continuous "hey jarvis" — higher battery; off by default. */

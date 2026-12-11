@@ -59,8 +59,20 @@ class MainActivity : AppCompatActivity(),
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
-    ) { _ ->
-        startAssistantService()
+    ) { result ->
+        val micGranted = result[Manifest.permission.RECORD_AUDIO] == true ||
+            androidx.core.content.ContextCompat.checkSelfPermission(
+                this, Manifest.permission.RECORD_AUDIO
+            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (micGranted) {
+            startAssistantService()
+        } else {
+            Toast.makeText(
+                this,
+                "Microphone permission chahiye — bina iske wake word kaam nahi karega.",
+                Toast.LENGTH_LONG
+            ).show()
+        }
         fetchLocationAndWeather()
     }
 
@@ -176,11 +188,16 @@ class MainActivity : AppCompatActivity(),
         locationHelper = LocationHelper(this)
         weatherClient = WeatherClient(apiKey = BuildConfig.OPENWEATHER_API_KEY)
 
-        permissionLauncher.launch(arrayOf(
+        val startupPermissions = mutableListOf(
             Manifest.permission.RECORD_AUDIO,
             Manifest.permission.ACCESS_FINE_LOCATION,
             Manifest.permission.ACCESS_COARSE_LOCATION
-        ))
+        )
+        // Android 13+: without this the foreground-service notification is hidden.
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            startupPermissions.add(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        permissionLauncher.launch(startupPermissions.toTypedArray())
 
         scheduleFeedbackPromptCheck()
         handleUnlockIntentIfPresent(intent)

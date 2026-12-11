@@ -35,7 +35,7 @@ button, notification, widget) keep the spoken acknowledgement.
 - The wake engine re-arms only after TTS has actually gone quiet.
 - An in-flight ElevenLabs request counts as “speaking”.
 - Pending re-arms are cancelled when you tap Listen.
-- OpenWakeWord threshold ~**0.45** with a score gate and **2.5 s** debounce.
+- OpenWakeWord threshold defaults to **0.30** (adjustable: High 0.20 / Medium 0.30 / Low 0.45) with a score gate and **2.5 s** debounce.
 - Porcupine sensitivity ~**0.40**.
 
 ### Overlay permission
@@ -99,7 +99,7 @@ commit them — see **SECURITY.md**.
 
 | Symptom | Check |
 |---|---|
-| Wake word never fires | Wake Word toggle on; background listening on; battery optimization disabled |
+| Wake word never fires | Settings → Wake Word: read the **Status** line (mic permission / engine error), try **WAKE SENSITIVITY: HIGH**, tap **RESTART WAKE WORD**, and set **ALLOW BACKGROUND (BATTERY)** |
 | Orb doesn't appear over other apps | “Display over other apps” permission |
 | JARVIS wakes itself | Update to the current build; self-wake guard is enabled |
 | No cloud voice | `ELEVENLABS_API_KEY` set and network online |

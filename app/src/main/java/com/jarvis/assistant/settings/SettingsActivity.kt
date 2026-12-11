@@ -25,7 +25,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.jarvis.assistant.R
-import com.jarvis.assistant.util.AppIconManager
 import com.jarvis.assistant.util.PersistentMemory
 import com.jarvis.assistant.util.SettingsManager
 import com.jarvis.assistant.voice.TextToSpeechHelper
@@ -46,6 +45,8 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var voiceAuthStatus: TextView
     private var overlayButton: Button? = null
     private var overlayNote: TextView? = null
+    private var wakeStatusView: TextView? = null
+    private var batteryButton: Button? = null
     private val voiceChipRefs = mutableMapOf<String, LinearLayout>()
     private val scope = CoroutineScope(Dispatchers.Main)
 
@@ -279,7 +280,7 @@ class SettingsActivity : AppCompatActivity() {
                 startActivity(Intent(this@SettingsActivity, FeedbackActivity::class.java))
             })
             addView(linkRow(R.drawable.ic_feedback, "APP ICON", "Pick any of 21 launcher icons") {
-                showIconPicker()
+                startActivity(Intent(this@SettingsActivity, IconPickerActivity::class.java))
             })
         })
 
@@ -315,6 +316,55 @@ class SettingsActivity : AppCompatActivity() {
                 } catch (_: Exception) {}
             }
             addView(wakeToggle)
+
+            val statusView = bodyText("Status: " + settings.getWakeStatus())
+            wakeStatusView = statusView
+            addView(statusView)
+
+            lateinit var sensBtn: Button
+            sensBtn = hudButton(sensitivityLabel()) {
+                val t = settings.getWakeThreshold()
+                // HIGH (0.20) -> MEDIUM (0.30) -> LOW (0.45) -> HIGH ...
+                val next = when {
+                    t <= 0.22f -> 0.30f
+                    t <= 0.35f -> 0.45f
+                    else -> 0.20f
+                }
+                settings.setWakeThreshold(next)
+                sensBtn.text = sensitivityLabel()
+                toast("Sensitivity updated. Say \"Hey Jarvis\" to test.")
+                restartWake()
+            }
+            addView(sensBtn)
+
+            addView(hudButton("RESTART WAKE WORD") {
+                toast("Restarting wake word…")
+                restartWake()
+            })
+
+            val batBtn = hudButton(batteryLabel()) {
+                if (batteryUnrestricted()) {
+                    toast("Battery is already unrestricted for Jarvis.")
+                } else {
+                    try {
+                        startActivity(
+                            Intent(
+                                Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                                android.net.Uri.parse("package:$packageName")
+                            )
+                        )
+                    } catch (_: Exception) {
+                        try {
+                            startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                        } catch (_: Exception) {
+                            toast("Set Jarvis to \"Unrestricted\" in system battery settings.")
+                        }
+                    }
+                }
+            }
+            batteryButton = batBtn
+            addView(batBtn)
+
             val overlayBtn = hudButton(
                 if (overlayGranted()) "SIRI WAKE OVERLAY: ON" else "ENABLE SIRI WAKE OVERLAY"
             ) {
@@ -532,60 +582,6 @@ class SettingsActivity : AppCompatActivity() {
         }
     }
 
-    private fun showIconPicker() {
-        val currentAlias = AppIconManager.current(this).alias
-        val cols = 4
-        val grid = android.widget.GridLayout(this).apply {
-            columnCount = cols
-            setPadding(dp(8), dp(8), dp(8), dp(8))
-        }
-        var dlg: android.app.AlertDialog? = null
-        AppIconManager.ALL.forEach { icon ->
-            val selected = icon.alias == currentAlias
-            val iv = ImageView(this).apply {
-                setImageResource(icon.previewRes)
-                scaleType = ImageView.ScaleType.FIT_CENTER
-                contentDescription = icon.name
-                setPadding(dp(4), dp(4), dp(4), dp(4))
-                background = GradientDrawable().apply {
-                    cornerRadius = dp(14).toFloat()
-                    setColor(if (selected) 0x2238D6FF else 0x0AFFFFFF)
-                    setStroke(if (selected) 3 else 1, if (selected) 0xFF38D6FF.toInt() else 0x3338D6FF)
-                }
-                layoutParams = android.widget.GridLayout.LayoutParams().apply {
-                    width = dp(68); height = dp(76)
-                    setMargins(dp(4), dp(4), dp(4), dp(4))
-                }
-                setOnClickListener {
-                    if (!selected) {
-                        AppIconManager.apply(this@SettingsActivity, icon)
-                        toast("Icon changed: ${icon.name}. Launcher mein refresh hone mein kuch second lag sakte hain.")
-                    }
-                    dlg?.dismiss()
-                }
-            }
-            grid.addView(iv)
-        }
-        val scroll = ScrollView(this).apply { addView(grid) }
-        val d = android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-            .setTitle("App Icon")
-            .setView(scroll)
-            .setNegativeButton("Close", null)
-            .create()
-        dlg = d
-        d.setOnShowListener {
-            d.window?.setBackgroundDrawable(GradientDrawable().apply {
-                cornerRadius = 32f
-                setColor(0xF00A0B14.toInt())
-                setStroke(2, 0x8838D6FF.toInt())
-            })
-            d.getButton(android.app.AlertDialog.BUTTON_NEGATIVE)?.setTextColor(0xFFA9BCC6.toInt())
-            d.findViewById<TextView>(android.R.id.title)?.setTextColor(0xFF38D6FF.toInt())
-        }
-        d.show()
-    }
-
-
     private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
 
     private fun overlayGranted(): Boolean =
@@ -599,6 +595,41 @@ class SettingsActivity : AppCompatActivity() {
             "say \"Hey Jarvis\" outside the app."
     }
 
+    private fun sensitivityLabel(): String {
+        val t = settings.getWakeThreshold()
+        return "WAKE SENSITIVITY: " + when {
+            t <= 0.22f -> "HIGH"
+            t <= 0.35f -> "MEDIUM"
+            else -> "LOW"
+        }
+    }
+
+    private fun batteryUnrestricted(): Boolean = try {
+        (getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager)
+            .isIgnoringBatteryOptimizations(packageName)
+    } catch (_: Exception) {
+        false
+    }
+
+    private fun batteryLabel(): String =
+        if (batteryUnrestricted()) "BATTERY: UNRESTRICTED ✓" else "ALLOW BACKGROUND (BATTERY)"
+
+    /** Re-arms the wake engine with the current settings, then refreshes the status line. */
+    private fun restartWake() {
+        try {
+            startForegroundService(
+                Intent(this, com.jarvis.assistant.service.AssistantForegroundService::class.java)
+            )
+        } catch (_: Exception) {}
+        wakeStatusView?.text = "Status: restarting…"
+        window.decorView.postDelayed({ refreshWakeUi() }, 2500)
+    }
+
+    private fun refreshWakeUi() {
+        wakeStatusView?.text = "Status: " + settings.getWakeStatus()
+        batteryButton?.text = batteryLabel()
+    }
+
     private fun refreshOverlayUi() {
         overlayButton?.text =
             if (overlayGranted()) "SIRI WAKE OVERLAY: ON" else "ENABLE SIRI WAKE OVERLAY"
@@ -607,6 +638,7 @@ class SettingsActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        refreshWakeUi()
         refreshOverlayUi()
     }
 

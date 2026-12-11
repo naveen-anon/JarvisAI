@@ -256,6 +256,33 @@ Users can now pick the app's launcher icon from **Settings → APP ICON**.
 
 ---
 
+## 🎙️ Pass 13 — Wake word reliability + separate icon picker window
+
+### Wake word
+- **Foreground service could die silently on Android 14.** `startForeground()` for a
+  microphone-type service throws `SecurityException` when `RECORD_AUDIO` is not granted, and
+  `MainActivity` started the service even after the permission was denied. Now the service
+  starts only with the mic granted, uses an explicit `FOREGROUND_SERVICE_TYPE_MICROPHONE`
+  (API 30+), and stops cleanly instead of crashing if it still can't start.
+- **Notification permission** (`POST_NOTIFICATIONS`) is now requested at startup on Android 13+.
+- **Detection threshold was too strict.** The fixed 0.45 gate rejected many real
+  “Hey Jarvis” utterances. The default is now **0.30** and is user-tunable (High 0.20 /
+  Medium 0.30 / Low 0.45) from Settings → Wake Word; the engine re-arms immediately.
+- **`OpenWakeWordEngine` now catches `Throwable`** — a missing native lib /
+  `UnsatisfiedLinkError` is an `Error`, not an `Exception`, and used to take the service down.
+  The failure reason is exposed as `lastError`.
+- **Visible wake status** — the service writes ARMED / failed / permission-missing reasons to
+  `SettingsManager.getWakeStatus()`, shown in Settings → Wake Word, plus a
+  **RESTART WAKE WORD** button and a battery-optimisation shortcut
+  (`REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`).
+
+### App icon picker
+- The picker is now its own screen, `settings/IconPickerActivity.kt` (manifest entry
+  `.settings.IconPickerActivity`), instead of a dialog: current-icon card, Original / Neon pack /
+  Wordmark pack sections, icon names, active icon outlined in cyan.
+
+---
+
 ## 📝 Documentation catch-up — previously undocumented features
 
 README and the website were updated to catch up with features that had landed in code

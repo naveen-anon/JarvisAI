@@ -38,6 +38,10 @@ Everything below is implemented in the app. Features are grouped by area.
   lock-screen quick action.
 - **Configurable** — wake toggle, background listening, continuous-STT fallback and
   quiet hours are all in Settings.
+- **Wake status + tuning (Settings → Wake Word)** — a live status line (ARMED / mic
+  permission missing / engine failed + reason), **WAKE SENSITIVITY** (High 0.20 / Medium
+  0.30 default / Low 0.45), **RESTART WAKE WORD**, and an **ALLOW BACKGROUND (BATTERY)**
+  shortcut so the OS doesn't kill the listener.
 
 > Continuous background microphone owners are released while JARVIS replies, and wake
 > listening is disabled during quiet hours. Android may show a mic indicator while a
@@ -278,7 +282,8 @@ Cloud LLM (if needed) → CommandExecutor → TTS**
 - **Switchable app icon** — pick any of **21 launcher icons** (the original plus a 20-icon
   neon “J” pack: helmet, chrome J, voice mic, robo buddy, neural brain, shadow hacker,
   orbit, fingerprint, crown, neon J, and “JARVIS” wordmark variants).
-  - Open **Settings → APP ICON**, tap an icon, done. The current one is highlighted.
+  - Open **Settings → APP ICON** — it opens its own full-screen picker (Original, Neon pack,
+    Wordmark pack, with names). Tap an icon to apply; the active one is outlined in cyan.
   - Implemented with one manifest `<activity-alias>` per icon (all pointing at
     `MainActivity`); `AppIconManager` enables the chosen alias and disables the rest, so
     the app never disappears from the launcher. No extra permission is needed.
@@ -465,6 +470,7 @@ https://github.com/naveen-anon/JarvisAI/releases
 | `WAKE_LOCK` / `VIBRATE` | Reliable alerts |
 | `QUERY_ALL_PACKAGES` | Find and launch installed apps |
 | `READ_PHONE_STATE` | Incoming-call announcements |
+| `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` | “Allow background” shortcut for reliable wake word |
 | `KILL_BACKGROUND_PROCESSES` | “Close app” / clear recents |
 | `READ_EXTERNAL_STORAGE` (API ≤ 32) / `MANAGE_EXTERNAL_STORAGE` | File finder |
 
