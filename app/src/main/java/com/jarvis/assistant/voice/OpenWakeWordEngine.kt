@@ -66,6 +66,10 @@ class OpenWakeWordEngine(private val context: Context) {
         } catch (e: Exception) {
             Log.e(TAG, "start failed: " + e.message, e)
             running = false
+            // Don't leak a half-started engine holding the mic.
+            try { engine?.stop() } catch (_: Exception) {}
+            try { engine?.release() } catch (_: Exception) {}
+            engine = null
             false
         }
     }

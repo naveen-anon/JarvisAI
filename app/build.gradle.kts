@@ -62,6 +62,18 @@ android {
         // Compatible with Kotlin 1.9.24 (root build.gradle.kts)
         kotlinCompilerExtensionVersion = "1.5.14"
     }
+
+    // ONNX model assets (hey_jarvis.onnx, melspectrogram.onnx, embedding_model.onnx)
+    // MUST stay uncompressed in the APK. ONNX Runtime Mobile opens these via a raw
+    // AssetFileDescriptor (mmap-style read with offset/length); AAPT compresses
+    // unknown binary extensions by default, which breaks that read silently inside
+    // the library's own background coroutine — no crash, no log in our code, the
+    // wake engine just never loads a working model while AudioRecord keeps running
+    // (mic stays "hot", zero detections ever fire). This is the same bug class as
+    // the well-known .tflite noCompress requirement.
+    androidResources {
+        noCompress += "onnx"
+    }
 }
 
 dependencies {
