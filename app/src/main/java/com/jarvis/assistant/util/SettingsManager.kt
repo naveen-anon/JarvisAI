@@ -86,6 +86,14 @@ class SettingsManager(context: Context) {
     fun getWakeStatus(): String = prefs.getString("wake_status", "Not started yet") ?: "Not started yet"
     fun setWakeStatus(s: String) = prefs.edit().putString("wake_status", s).apply()
 
+    /** When true the wake mic is released while the screen is off (no background listening). */
+    fun getWakeScreenOnly(): Boolean = prefs.getBoolean("wake_screen_only", false)
+    fun setWakeScreenOnly(v: Boolean) = prefs.edit().putBoolean("wake_screen_only", v).apply()
+
+    /** Score + time of the most recent real wake trigger (helps spot false wakes). */
+    fun getWakeLastFire(): String = prefs.getString("wake_last_fire", "") ?: ""
+    fun setWakeLastFire(s: String) = prefs.edit().putString("wake_last_fire", s).apply()
+
     fun getBackgroundListen(): Boolean = prefs.getBoolean("background_listen", true)
     
     /** Google STT continuous "hey jarvis" — higher battery; off by default. */

@@ -21,6 +21,11 @@ class OpenWakeWordEngine(private val context: Context) {
     @Volatile private var running = false
     @Volatile private var lastFireMs = 0L
 
+    /** Score of the detection that last fired onWake (0 if none yet). */
+    @Volatile
+    var lastFiredScore: Float = 0f
+        private set
+
     /** Short reason of the last failed start (shown in Settings -> Wake Word status). */
     @Volatile
     var lastError: String? = null
@@ -66,6 +71,7 @@ class OpenWakeWordEngine(private val context: Context) {
                             return@collect
                         }
                         lastFireMs = now
+                        lastFiredScore = det.score
                         Log.i(TAG, "wake detected: " + det.model.name + " score=" + det.score)
                         onWake()
                     }

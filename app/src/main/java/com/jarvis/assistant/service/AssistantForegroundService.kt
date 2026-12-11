@@ -79,6 +79,8 @@ class AssistantForegroundService : Service() {
     var listener: AssistantListener? = null
     private var lastListenCycleMs = 0L
     @Volatile private var listenCycleRunning = false
+    @Volatile private var wakePaused = false
+    private var screenReceiver: android.content.BroadcastReceiver? = null
     @Volatile private var wakeArming = false
     private var resumeWakeRunnable: Runnable? = null
     @Volatile private var lastCallAnnounceMs = 0L
@@ -93,6 +95,9 @@ class AssistantForegroundService : Service() {
     companion object {
         const val CHANNEL_ID = "jarvis_channel"
         const val NOTIF_ID = 101
+        /** Sent by the calibration screen so it can use the mic exclusively. */
+        const val ACTION_WAKE_PAUSE = "com.jarvis.assistant.ACTION_WAKE_PAUSE"
+        const val ACTION_WAKE_RESUME = "com.jarvis.assistant.ACTION_WAKE_RESUME"
         private const val QUIET_POLL_MS = 500L
         private const val MAX_QUIET_RETRIES = 24
     }
@@ -111,6 +116,7 @@ class AssistantForegroundService : Service() {
         try { stt.stopContinuous() } catch (_: Exception) {}
         clapDetector = com.jarvis.assistant.voice.ClapDetector()
         val smBoot = com.jarvis.assistant.util.SettingsManager(this)
+        registerScreenReceiver()
         // Mic must NOT open until clap / Porcupine wake / explicit Listen button.
         // Clap wake is OFF by default so AudioRecord does not hold the mic at boot.
         // Clap wake disabled — continuous mic not allowed in background
@@ -151,6 +157,18 @@ class AssistantForegroundService : Service() {
             return START_NOT_STICKY
         }
         val action = intent?.action
+        if (action == ACTION_WAKE_PAUSE) {
+            wakePaused = true
+            cancelPendingWakeResume()
+            releaseAllMics()
+            com.jarvis.assistant.util.SettingsManager(this).setWakeStatus("Paused (calibration running)")
+            return START_STICKY
+        }
+        if (action == ACTION_WAKE_RESUME) {
+            wakePaused = false
+            resumeWakeSoon(500L)
+            return START_STICKY
+        }
         if (action == com.jarvis.assistant.widget.JarvisWidgetActionReceiver.ACTION_START_LISTENING) {
             // Explicit user action (widget/notification) — open command mic.
             startListeningCycle()
@@ -163,6 +181,44 @@ class AssistantForegroundService : Service() {
         return START_STICKY
     }
 
+
+    private fun isScreenInteractive(): Boolean = try {
+        (getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager).isInteractive
+    } catch (_: Exception) {
+        true
+    }
+
+    /** "Wake only when screen on": release the wake mic at screen-off, re-arm at screen-on. */
+    private fun registerScreenReceiver() {
+        if (screenReceiver != null) return
+        val r = object : android.content.BroadcastReceiver() {
+            override fun onReceive(context: android.content.Context?, intent: Intent?) {
+                val sm = com.jarvis.assistant.util.SettingsManager(this@AssistantForegroundService)
+                if (!sm.getWakeScreenOnly()) return
+                when (intent?.action) {
+                    Intent.ACTION_SCREEN_OFF -> {
+                        cancelPendingWakeResume()
+                        if (!listenCycleRunning) releaseAllMics()
+                        sm.setWakeStatus("Paused — screen is off (mic released)")
+                        updateNotification("Wake paused — screen off")
+                    }
+                    Intent.ACTION_SCREEN_ON -> resumeWakeSoon(400L)
+                }
+            }
+        }
+        val f = android.content.IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_SCREEN_ON)
+        }
+        try {
+            androidx.core.content.ContextCompat.registerReceiver(
+                this, r, f, androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+            screenReceiver = r
+        } catch (e: Exception) {
+            android.util.Log.w("JarvisService", "screen receiver failed: ${e.message}")
+        }
+    }
 
     private fun wakeStamp(): String =
         java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date())
@@ -226,7 +282,16 @@ class AssistantForegroundService : Service() {
             resumeWakeSoon(700L)
             return
         }
+        if (wakePaused) {
+            android.util.Log.d("JarvisService", "Wake paused — not arming")
+            return
+        }
         val sm = com.jarvis.assistant.util.SettingsManager(this)
+        if (sm.getWakeScreenOnly() && !isScreenInteractive()) {
+            sm.setWakeStatus("Paused — screen is off (mic released)")
+            updateNotification("Wake paused — screen off")
+            return
+        }
         if (androidx.core.content.ContextCompat.checkSelfPermission(
                 this, android.Manifest.permission.RECORD_AUDIO
             ) != android.content.pm.PackageManager.PERMISSION_GRANTED
@@ -259,6 +324,13 @@ class AssistantForegroundService : Service() {
                 // Guard against duplicate wake callbacks / echoes.
                 if (now - lastListenCycleMs < 2500L) return@post
                 android.util.Log.i("JarvisService", "Wake word detected → listening cycle")
+                openWake?.lastFiredScore?.let { sc ->
+                    if (sc > 0f) {
+                        sm.setWakeLastFire(
+                            String.format(java.util.Locale.US, "Last wake: score %.2f at %s", sc, wakeStamp())
+                        )
+                    }
+                }
                 cancelPendingWakeResume()
                 // Stop wake engines immediately so only command STT owns the mic.
                 try { openWake?.stop() } catch (_: Exception) {}
@@ -1033,6 +1105,8 @@ class AssistantForegroundService : Service() {
     override fun onBind(intent: Intent?): IBinder = binder
 
     override fun onDestroy() {
+        try { screenReceiver?.let { unregisterReceiver(it) } } catch (_: Exception) {}
+        screenReceiver = null
         try { com.jarvis.assistant.ui.SiriWakeOverlay.hide() } catch (_: Exception) {}
         try { openWake?.stop() } catch (_: Exception) {}
         try { callAnnouncer?.stop() } catch (_: Exception) {}

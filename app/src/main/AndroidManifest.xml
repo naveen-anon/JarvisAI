@@ -380,6 +380,11 @@
             android:exported="false" />
 
         <activity
+            android:name=".settings.WakeCalibrationActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Jarvis" />
+
+        <activity
             android:name=".settings.IconPickerActivity"
             android:exported="false"
             android:theme="@style/Theme.Jarvis" />

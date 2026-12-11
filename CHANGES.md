@@ -283,6 +283,24 @@ Users can now pick the app's launcher icon from **Settings → APP ICON**.
 
 ---
 
+## 🎯 Pass 14 — Wake calibration, screen-off mic release, last-wake score
+
+Reported: mic stays on in the background, Jarvis activates without the wake word, and the real
+wake word sometimes doesn't activate. A single fixed threshold can't fit every voice/mic, so:
+
+- **`WakeCalibrator` + `WakeCalibrationActivity`** — Settings → Wake Word → CALIBRATE: step 1
+  measures noise/normal talk, step 2 measures “Hey Jarvis”; the threshold is saved between the two
+  (or the screen explains the model can't separate them). The service wake engine is paused via
+  `ACTION_WAKE_PAUSE` / `ACTION_WAKE_RESUME` while the screen is open.
+- **Wake only when screen on** (`SettingsManager.getWakeScreenOnly`) — the service listens for
+  `SCREEN_OFF` / `SCREEN_ON` and releases / re-arms the mic; `startWakeWordListening` also refuses
+  to arm while the screen is off if the option is on.
+- **Last-wake score** — `OpenWakeWordEngine.lastFiredScore` is stored with a timestamp and shown
+  under the status line, so a false wake shows its score and time.
+- Sensitivity label shows `CUSTOM 0.xx` after calibration.
+
+---
+
 ## 📝 Documentation catch-up — previously undocumented features
 
 README and the website were updated to catch up with features that had landed in code

@@ -42,6 +42,13 @@ Everything below is implemented in the app. Features are grouped by area.
   permission missing / engine failed + reason), **WAKE SENSITIVITY** (High 0.20 / Medium
   0.30 default / Low 0.45), **RESTART WAKE WORD**, and an **ALLOW BACKGROUND (BATTERY)**
   shortcut so the OS doesn't kill the listener.
+- **Calibrate Wake Word** — a two-step test (background noise, then you saying “Hey Jarvis”)
+  that sets the threshold between the two for *your* voice and mic. Also shows the score of the
+  last real wake so false triggers are easy to spot.
+- **Wake only when screen on** — optional: releases the microphone while the screen is off, so
+  there is no background listening (and no overnight false wakes). Off by default.
+  Note: any always-listening wake word needs the mic open, which Android shows as the mic
+  indicator; turn the wake toggle off for no background mic at all.
 
 > Continuous background microphone owners are released while JARVIS replies, and wake
 > listening is disabled during quiet hours. Android may show a mic indicator while a

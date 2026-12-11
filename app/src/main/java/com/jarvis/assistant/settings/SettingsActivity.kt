@@ -337,6 +337,22 @@ class SettingsActivity : AppCompatActivity() {
             }
             addView(sensBtn)
 
+            addView(hudButton("CALIBRATE WAKE WORD (noise vs your voice)") {
+                startActivity(Intent(this@SettingsActivity, WakeCalibrationActivity::class.java))
+            })
+
+            lateinit var screenOnlyBtn: Button
+            screenOnlyBtn = hudButton(screenOnlyLabel()) {
+                settings.setWakeScreenOnly(!settings.getWakeScreenOnly())
+                screenOnlyBtn.text = screenOnlyLabel()
+                toast(
+                    if (settings.getWakeScreenOnly()) "Mic will be released while the screen is off."
+                    else "Wake word keeps listening with the screen off."
+                )
+                restartWake()
+            }
+            addView(screenOnlyBtn)
+
             addView(hudButton("RESTART WAKE WORD") {
                 toast("Restarting wake word…")
                 restartWake()
@@ -597,12 +613,17 @@ class SettingsActivity : AppCompatActivity() {
 
     private fun sensitivityLabel(): String {
         val t = settings.getWakeThreshold()
-        return "WAKE SENSITIVITY: " + when {
-            t <= 0.22f -> "HIGH"
-            t <= 0.35f -> "MEDIUM"
-            else -> "LOW"
+        val name = when {
+            kotlin.math.abs(t - 0.20f) < 0.011f -> "HIGH"
+            kotlin.math.abs(t - 0.30f) < 0.011f -> "MEDIUM"
+            kotlin.math.abs(t - 0.45f) < 0.011f -> "LOW"
+            else -> "CUSTOM " + String.format(java.util.Locale.US, "%.2f", t)
         }
+        return "WAKE SENSITIVITY: $name"
     }
+
+    private fun screenOnlyLabel(): String =
+        "WAKE ONLY WHEN SCREEN ON: " + if (settings.getWakeScreenOnly()) "ON" else "OFF"
 
     private fun batteryUnrestricted(): Boolean = try {
         (getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager)
@@ -626,7 +647,9 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     private fun refreshWakeUi() {
-        wakeStatusView?.text = "Status: " + settings.getWakeStatus()
+        val lastFire = settings.getWakeLastFire()
+        wakeStatusView?.text = "Status: " + settings.getWakeStatus() +
+            (if (lastFire.isNotBlank()) "\n" + lastFire else "")
         batteryButton?.text = batteryLabel()
     }
 
