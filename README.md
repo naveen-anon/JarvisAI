@@ -9,7 +9,7 @@ reasoning.
 
 **Public download (no login):** every push to `main` publishes a prerelease with the
 debug APK — grab the newest one from the releases page:
-https://github.com/naveen-anon/JarvisAI/releases
+https://github.com/naveen-anon/JarvisAI/releases/tag/latest
 
 ---
 
