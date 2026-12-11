@@ -19,7 +19,7 @@ Secrets. If a key is ever exposed, rotate it immediately and rebuild.
 
 ## Permissions
 
-The app requests sensitive permissions (microphone, contacts, SMS, call log, camera,
+The app requests sensitive permissions (microphone, contacts, SMS, phone state, camera,
 location, storage, calendar). Each one exists for a specific feature:
 
 - **Microphone** — voice input + wake word.
@@ -27,7 +27,10 @@ location, storage, calendar). Each one exists for a specific feature:
 - **Camera** — on-device vision (ML Kit).
 - **Location** — weather and location commands.
 - **Calendar** — briefing, events and alerts.
-- **Storage / media** — photo search and file finder.
+- **Phone state** — incoming-call announcements.
+- **Storage / media** — photo search and file finder (`READ_EXTERNAL_STORAGE` up to API 32,
+  `MANAGE_EXTERNAL_STORAGE` for the file finder).
+- **Kill background processes** — closing apps and clearing recents on request.
 - **Overlay** — the floating Siri wake orb.
 - **Notification access** — notification summaries and incoming-call announcements.
 - **Accessibility** — optional app lock and screen intelligence.
@@ -66,6 +69,16 @@ Notification content is not uploaded and is not persisted beyond the in-memory s
 
 Optional on-device voiceprint enrollment. The voiceprint is stored locally and compared
 once per app session. It is not a replacement for the device lock screen.
+
+## Voice phone-unlock
+
+“Unlock my phone” never bypasses the lock screen. If no secure lock is set it simply dismisses
+the keyguard; otherwise it shows Android's own biometric prompt and you authenticate yourself.
+
+## App icon switching
+
+The launcher-icon picker only toggles the app's own `<activity-alias>` components. It needs no
+extra permission and does not touch other apps.
 
 ## PC bridge
 

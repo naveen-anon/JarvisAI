@@ -235,6 +235,27 @@ Siri orb identity.
 
 ---
 
+## 🎭 Pass 12 — Switchable launcher icons (20-icon pack)
+
+Users can now pick the app's launcher icon from **Settings → APP ICON**.
+
+- **`AppIconManager.kt`** (`util/`) — icon list (original + 20), `current()` and
+  `apply()`. `apply()` enables the chosen alias first, then disables the others, using
+  `DONT_KILL_APP`, so the app never vanishes from the launcher.
+- **`AndroidManifest.xml`** — the `LAUNCHER` intent-filter moved off `MainActivity` onto
+  21 `<activity-alias>` entries (`IconAliasDefault` enabled, `IconAlias01`–`20` disabled).
+  `MainActivity` stays `exported` with `singleTask`.
+- **`SettingsActivity.kt`** — new **APP ICON** row opens a glass-style dialog with a
+  4-column icon grid; the active icon is outlined in cyan.
+- **Resources** — two icon sheets were sliced into 20 icons: `ic_pack_fg_XX.png`
+  (432 px adaptive foreground) and `ic_pack_prev_XX.png` (picker preview) in
+  `drawable-nodpi`, plus `mipmap-anydpi-v26/ic_pack_XX.xml` adaptive icons on the
+  `ic_launcher_background` colour.
+- Known behaviour: launchers may take a few seconds to refresh, and some remove the
+  home-screen shortcut when the icon changes.
+
+---
+
 ## 📝 Documentation catch-up — previously undocumented features
 
 README and the website were updated to catch up with features that had landed in code
@@ -260,6 +281,11 @@ but were not documented anywhere:
   becomes visible again.
 - Fixed: a Kotlin compile error in `LockScreenActivity` (`setStroke(3, 0x8000E5FF)`) —
   the hex literal exceeds `Int.MAX_VALUE` and defaults to `Long`. Fixed with `.toInt()`.
+
+A later documentation sync also corrected the CI description (`build-apk.yml`, `build-<n>`
+prereleases and the `ELEVENLABS_VOICE_ID` secret), the Modules sheet contents, the
+permission table (`READ_PHONE_STATE`, `KILL_BACKGROUND_PROCESSES`, storage), and the
+voice phone-unlock behaviour (system biometric prompt, no lock-screen bypass).
 
 The README was later rewritten as a complete feature catalog covering wake engines, TTS
 chain, vision, screen intelligence, macros, reminders, briefing/debrief, notifications,

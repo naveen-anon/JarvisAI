@@ -7,8 +7,9 @@ security checks and more. When the offline brain doesn't recognize something *an
 phone has a validated connection, JARVIS falls back to a cloud LLM for conversation and
 reasoning.
 
-**Public download (no login):**
-https://github.com/naveen-anon/JarvisAI/releases/latest/download/app-debug.apk
+**Public download (no login):** every push to `main` publishes a prerelease with the
+debug APK — grab the newest one from the releases page:
+https://github.com/naveen-anon/JarvisAI/releases
 
 ---
 
@@ -207,7 +208,9 @@ Cloud LLM (if needed) → CommandExecutor → TTS**
 ## 🔐 Security & privacy
 
 - **App lock** — PIN-, password- or pattern-gated apps via the Accessibility Service.
-- **Voice unlock** — “unlock WhatsApp”, “unlock my phone”.
+- **Voice unlock** — “unlock WhatsApp” lifts the Jarvis app lock. “Unlock my phone”
+  dismisses the keyguard only when no secure lock is set; otherwise it opens Android's own
+  biometric prompt so *you* authenticate. JARVIS never bypasses the lock-screen credential.
 - **Set / change app PIN** — “set my pin to 1234”, with clear-PIN support.
 - **Voice authentication** — optional on-device voiceprint enrollment, checked once per
   session; can be reset from Settings.
@@ -249,9 +252,9 @@ Cloud LLM (if needed) → CommandExecutor → TTS**
   listening ripples, thinking orbit dots and speaking waveform.
 - **State-aware aurora background** — colours shift with idle / listening / thinking /
   speaking.
-- **One-tap Modules sheet** — every feature (Briefing, System, Chat, Vision, Security,
-  Stats, Clock, Vault, Calls, Settings) in a single bottom sheet, with back-button
-  dismissal.
+- **One-tap Modules sheet** — Vision, System, Security, Stats, Clock, Vault and Settings
+  in a single bottom sheet, with back-button dismissal. Chat, Briefing, Vision and Listen
+  stay on the home screen.
 - **Quick action row** — Chat, Briefing, Vision and More on the home screen.
 - **Unified palette** — `#05060B` backdrop, `#38D6FF` cyan accent, `#F2FBFF` foreground.
 - **Frosted glass language** — translucent cards, specular top edges, pill status chips.
@@ -267,6 +270,22 @@ Cloud LLM (if needed) → CommandExecutor → TTS**
 - **Full-screen HUD theme** — no grey ActionBar; status bar matches the backdrop.
 - **Landscape / compact height** — orb resizes and secondary context hides on short
   screens.
+
+---
+
+## 🎭 Customization
+
+- **Switchable app icon** — pick any of **21 launcher icons** (the original plus a 20-icon
+  neon “J” pack: helmet, chrome J, voice mic, robo buddy, neural brain, shadow hacker,
+  orbit, fingerprint, crown, neon J, and “JARVIS” wordmark variants).
+  - Open **Settings → APP ICON**, tap an icon, done. The current one is highlighted.
+  - Implemented with one manifest `<activity-alias>` per icon (all pointing at
+    `MainActivity`); `AppIconManager` enables the chosen alias and disables the rest, so
+    the app never disappears from the launcher. No extra permission is needed.
+  - Icons are adaptive (dark `#05060B` background + art foreground). Some launchers take a
+    few seconds to refresh, and a few drop the home-screen shortcut when the icon changes.
+- **Voice & identity** — speed, pitch, voice type, assistant language and your name
+  (used for sir / ma'am greetings) are all in Settings.
 
 ---
 
@@ -290,6 +309,7 @@ Cloud LLM (if needed) → CommandExecutor → TTS**
 - Jarvis app lock: set password, set pattern path, set/change/clear app PIN, lock-screen
   settings.
 - Usage Stats and Send Feedback shortcuts.
+- **App Icon** — choose one of 21 launcher icons.
 - Quiet hours, proactive alerts, announcement toggles, brief speech and system mode via
   `SettingsManager` (some exposed in dedicated screens).
 
@@ -361,11 +381,12 @@ JarvisAI/
 │   ├── ui/compose/                         # Siri HUD, Modules sheet, screens
 │   ├── ui/                                 # Siri wake overlay, HUD views
 │   ├── settings/                           # Settings, Stats, Feedback
-│   ├── util/                               # Reminders, macros, briefing, news, …
+│   ├── util/                               # Reminders, macros, briefing, news, AppIconManager, …
 │   └── widget/                             # Home-screen widget
 ├── jarvis-backend/                         # Cloudflare Worker + KV
 ├── docs/                                   # Static landing page + design notes
-├── .github/workflows/build.yml             # assembleDebug + public release APK
+├── tools/                                  # Helper scripts
+├── .github/workflows/build-apk.yml         # assembleDebug + prerelease APK
 ├── README.md
 └── CHANGES.md
 ```
@@ -391,6 +412,7 @@ export GROQ_API_KEY="your_groq_key"                 # optional
 export OPENWEATHER_API_KEY="your_weather_key"       # optional
 export PICOVOICE_ACCESS_KEY="your_picovoice_key"    # optional
 export ELEVENLABS_API_KEY="your_elevenlabs_key"     # optional
+export ELEVENLABS_VOICE_ID="your_voice_id"           # optional
 ```
 
 Keys are injected at build time through `BuildConfig`.
@@ -403,16 +425,21 @@ adb install app/build/outputs/apk/debug/app-debug.apk
 ```
 
 ### GitHub Actions
-On every push to `main`, `.github/workflows/build.yml`:
+`.github/workflows/build-apk.yml` runs on pushes and pull requests to `main` / `master`,
+on `v*` tags, and manually (`workflow_dispatch`):
 
-1. Runs `./gradlew assembleDebug` with repo secrets.
-2. Uploads the APK as a workflow artifact.
-3. Publishes a **public** prerelease tag `latest` with `app-debug.apk`.
+1. Sets up JDK 17 and Android SDK 34 (build-tools 34.0.0).
+2. Runs `./gradlew assembleDebug` with the repo secrets (`GEMINI_API_KEY`,
+   `OPENWEATHER_API_KEY`, `GROQ_API_KEY`, `PICOVOICE_ACCESS_KEY`, `ELEVENLABS_API_KEY`,
+   `ELEVENLABS_VOICE_ID`).
+3. Uploads the APK as a workflow artifact (`Jarvis-APK-<sha>`, kept 14 days).
+4. On pushes to `main`, publishes a **public prerelease** tagged `build-<run number>`
+   with the APK attached.
 
-Share this URL (no GitHub login required):
+Share the releases page (no GitHub login required):
 
 ```text
-https://github.com/naveen-anon/JarvisAI/releases/latest/download/app-debug.apk
+https://github.com/naveen-anon/JarvisAI/releases
 ```
 
 ---
@@ -437,6 +464,9 @@ https://github.com/naveen-anon/JarvisAI/releases/latest/download/app-debug.apk
 | `SCHEDULE_EXACT_ALARM` | Reminders and alarms |
 | `WAKE_LOCK` / `VIBRATE` | Reliable alerts |
 | `QUERY_ALL_PACKAGES` | Find and launch installed apps |
+| `READ_PHONE_STATE` | Incoming-call announcements |
+| `KILL_BACKGROUND_PROCESSES` | “Close app” / clear recents |
+| `READ_EXTERNAL_STORAGE` (API ≤ 32) / `MANAGE_EXTERNAL_STORAGE` | File finder |
 
 Optional services enabled manually:
 
@@ -503,6 +533,8 @@ validated internet connection.
 - OpenWakeWord + Picovoice Porcupine.
 - Piper + ElevenLabs TTS.
 - CameraX + ML Kit (text / object / face / labeling / barcode).
+- AndroidX Biometric (system prompt for voice phone-unlock).
+- `<activity-alias>` launcher-icon switching (`AppIconManager`).
 - Gemini API + Groq (OpenAI-compatible).
 - OpenWeatherMap (optional).
 - Cloudflare Workers + KV (`jarvis-backend`).

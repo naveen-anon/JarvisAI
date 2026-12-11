@@ -65,6 +65,7 @@ TextToSpeechHelper (ElevenLabs → Piper → Android TTS)
 
 ### P2 — delight and trust
 - Voice authentication and password vault.
+- Personalisation — switchable launcher icon (21 options) from Settings.
 - Security posture report.
 - Proactive low-battery and calendar alerts.
 - Auto-learn and smart suggestions.

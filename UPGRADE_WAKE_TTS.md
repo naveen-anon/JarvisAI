@@ -87,6 +87,7 @@ restart.
 ```bash
 export PICOVOICE_ACCESS_KEY="..."   # optional, Porcupine fallback
 export ELEVENLABS_API_KEY="..."     # optional, cloud voice
+export ELEVENLABS_VOICE_ID="..."    # optional, which ElevenLabs voice to use
 ```
 
 Keys are compiled into `BuildConfig` from environment variables / GitHub Secrets. Never
