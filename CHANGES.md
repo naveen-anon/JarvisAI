@@ -76,6 +76,28 @@ HUD styling, and their headers sat lower/differently from the home header.
 
 ---
 
+## 🎙️ Pass 10 — Siri-style wake word activation
+
+"Hey Jarvis" previously only drew a thin coloured frame around the screen while the
+app was open; the wake interaction still felt like the old HUD.
+
+- **Floating Siri orb** (`SiriWakeOverlay.kt`) — saying "Hey Jarvis" outside the app
+  now shows a full-screen dim/blurred backdrop with the same animated gradient orb
+  as the home screen, a "Listening… / Thinking… / Speaking…" caption and a reactive
+  waveform ring. It is non-interactive, so the app underneath keeps its focus.
+- **Stays for the whole turn** — the orb remains visible while the command is
+  processed and the reply is spoken, then fades out once TTS is quiet.
+- **No duplicate orb in-app** — when JARVIS is already in the foreground the home
+  orb animates instead (`MainActivity` tells the overlay the app is visible).
+- **Siri-style confirmation** — wake-word detection now plays a short soft chime and
+  opens the mic in ~0.26 s instead of speaking "Yes sir"; explicit taps keep the
+  spoken acknowledgement.
+- **Overlay permission helper** — Settings → Wake Word has a "Siri Wake Overlay"
+  button that opens "Display over other apps" and refreshes its state on return.
+- Removed the old `ActivationEdgeOverlay` edge-glow implementation.
+
+---
+
 
 README and the website were updated to catch up with features that had landed in code but
 weren't documented anywhere yet:

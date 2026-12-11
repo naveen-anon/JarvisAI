@@ -208,7 +208,9 @@ class AssistantForegroundService : Service() {
                 // Stop wake engines immediately so only command STT owns the mic.
                 try { openWake?.stop() } catch (_: Exception) {}
                 try { porcupine.stop() } catch (_: Exception) {}
-                startListeningCycle()
+                // Wake-word activation is Siri-style: chime, orb, and start listening
+                // immediately instead of speaking a "Yes sir" acknowledgement.
+                startListeningCycle(speakAck = false)
             }
         }
 
@@ -282,7 +284,20 @@ class AssistantForegroundService : Service() {
         try { openWake?.stop() } catch (_: Exception) {}
         try { porcupine.stop() } catch (_: Exception) {}
         listenCycleRunning = false
-        try { com.jarvis.assistant.ui.ActivationEdgeOverlay.hide() } catch (_: Exception) {}
+        // The Siri activation card stays up through thinking/speaking and is closed
+        // by scheduleWakeArm() once TTS has actually gone quiet.
+    }
+
+    /** Short Siri-like confirmation tone for wake-word activation (no spoken "Yes sir"). */
+    private fun playWakeChime() {
+        try {
+            val tone = android.media.ToneGenerator(android.media.AudioManager.STREAM_MUSIC, 62)
+            tone.startTone(android.media.ToneGenerator.TONE_PROP_ACK, 150)
+            mainHandler.postDelayed({
+                try { tone.release() } catch (_: Exception) {}
+            }, 650L)
+        } catch (_: Exception) {
+        }
     }
 
     private fun resumeWakeSoon(delayMs: Long = 1800L) {
@@ -306,6 +321,11 @@ class AssistantForegroundService : Service() {
                 }
                 wakeArming = true
                 try {
+                    // Reply has finished (TTS is quiet) — close the Siri activation card.
+                    if (com.jarvis.assistant.ui.SiriWakeOverlay.isShowing()) {
+                        try { com.jarvis.assistant.ui.HudController.done() } catch (_: Exception) {}
+                        try { com.jarvis.assistant.ui.SiriWakeOverlay.hide() } catch (_: Exception) {}
+                    }
                     // Critical: Google STT must be fully stopped before OpenWakeWord takes AudioRecord
                     forceReleaseCommandMic()
                     // Small gap so AudioRecord is free
@@ -351,7 +371,7 @@ class AssistantForegroundService : Service() {
             listenCycleRunning = true
             lastListenCycleMs = System.currentTimeMillis()
             try { com.jarvis.assistant.ui.HudController.listening() } catch (_: Exception) {}
-            try { com.jarvis.assistant.ui.ActivationEdgeOverlay.show(this@AssistantForegroundService) } catch (_: Exception) {}
+            try { com.jarvis.assistant.ui.SiriWakeOverlay.show(this@AssistantForegroundService) } catch (_: Exception) {}
             listener?.onStateChanged(BrainState.LISTENING)
             try {
                 stt.listenOnce(
@@ -366,7 +386,7 @@ class AssistantForegroundService : Service() {
                             handleUserSpeech(s)
                         } else {
                             try { com.jarvis.assistant.ui.HudController.idle() } catch (_: Exception) {}
-                            try { com.jarvis.assistant.ui.ActivationEdgeOverlay.hide() } catch (_: Exception) {}
+                            try { com.jarvis.assistant.ui.SiriWakeOverlay.hide() } catch (_: Exception) {}
                             listener?.onStateChanged(BrainState.IDLE)
                             resumeWakeSoon(600L)
                         }
@@ -375,7 +395,7 @@ class AssistantForegroundService : Service() {
                         listenCycleRunning = false
                         try { stt.stopContinuous() } catch (_: Exception) {}
                         try { com.jarvis.assistant.ui.HudController.idle() } catch (_: Exception) {}
-                        try { com.jarvis.assistant.ui.ActivationEdgeOverlay.hide() } catch (_: Exception) {}
+                        try { com.jarvis.assistant.ui.SiriWakeOverlay.hide() } catch (_: Exception) {}
                         listener?.onStateChanged(BrainState.IDLE)
                         resumeWakeSoon(600L)
                     }
@@ -387,7 +407,7 @@ class AssistantForegroundService : Service() {
         }, 2200L) // after reply TTS starts
     }
 
-    fun startListeningCycle() {
+    fun startListeningCycle(speakAck: Boolean = true) {
         val now = System.currentTimeMillis()
         // Allow re-tap after 1.5s (old 8s gate blocked reactor retries)
         if (listenCycleRunning && now - lastListenCycleMs < 1500L) {
@@ -406,27 +426,30 @@ class AssistantForegroundService : Service() {
         // Note: do not removeCallbacksAndMessages(null) — that kills proactive timers.
 
         try { com.jarvis.assistant.ui.HudController.listening() } catch (_: Exception) {}
-        try { com.jarvis.assistant.ui.ActivationEdgeOverlay.show(this) } catch (_: Exception) {}
+        try { com.jarvis.assistant.ui.SiriWakeOverlay.show(this) } catch (_: Exception) {}
         listener?.onStateChanged(BrainState.LISTENING)
-        try {
-            android.widget.Toast.makeText(this, "Listening…", android.widget.Toast.LENGTH_SHORT).show()
-        } catch (_: Exception) {}
 
-        // Siri-style ack — then wait for TTS before STT (long listen window still applies)
-        val ack = try {
-            val sm = SettingsManager(this)
-            val name = sm.getUserName().trim().lowercase()
-            when {
-                name in listOf("ma'am", "madam", "mam", "miss", "mrs", "ms") -> "Yes ma'am"
-                name.endsWith("a") || name in listOf("priya", "neha", "anjali", "riya", "shreya", "kavya") -> "Yes ma'am"
-                else -> "Yes sir"
+        // Siri-style confirmation. A wake-word activation gets a short chime and the
+        // mic opens almost immediately; an explicit tap keeps the familiar "Yes sir"
+        // acknowledgement.
+        if (speakAck) {
+            val ack = try {
+                val sm = SettingsManager(this)
+                val name = sm.getUserName().trim().lowercase()
+                when {
+                    name in listOf("ma'am", "madam", "mam", "miss", "mrs", "ms") -> "Yes ma'am"
+                    name.endsWith("a") || name in listOf("priya", "neha", "anjali", "riya", "shreya", "kavya") -> "Yes ma'am"
+                    else -> "Yes sir"
+                }
+            } catch (_: Exception) {
+                "Yes sir"
             }
-        } catch (_: Exception) {
-            "Yes sir"
+            try { openWake?.stop() } catch (_: Exception) {}
+            try { porcupine.stop() } catch (_: Exception) {}
+            try { tts.speak(ack) } catch (_: Exception) {}
+        } else {
+            playWakeChime()
         }
-        try { openWake?.stop() } catch (_: Exception) {}
-        try { porcupine.stop() } catch (_: Exception) {}
-        try { tts.speak(ack) } catch (_: Exception) {}
 
         // Safety timeout — enough for compound commands like
         // "open whatsapp and call mom"
@@ -435,7 +458,7 @@ class AssistantForegroundService : Service() {
                 listenCycleRunning = false
                 try { stt.stopContinuous() } catch (_: Exception) {}
                 try { com.jarvis.assistant.ui.HudController.idle() } catch (_: Exception) {}
-                try { com.jarvis.assistant.ui.ActivationEdgeOverlay.hide() } catch (_: Exception) {}
+                try { com.jarvis.assistant.ui.SiriWakeOverlay.hide() } catch (_: Exception) {}
                 listener?.onStateChanged(BrainState.IDLE)
                 android.util.Log.w("JarvisService", "listen cycle timed out — reset")
                 resumeWakeSoon(800L)
@@ -461,7 +484,7 @@ class AssistantForegroundService : Service() {
                             handleUserSpeech(s)
                         } else {
                             try { com.jarvis.assistant.ui.HudController.idle() } catch (_: Exception) {}
-                            try { com.jarvis.assistant.ui.ActivationEdgeOverlay.hide() } catch (_: Exception) {}
+                            try { com.jarvis.assistant.ui.SiriWakeOverlay.hide() } catch (_: Exception) {}
                             listener?.onStateChanged(BrainState.IDLE)
                             resumeWakeSoon(1200L)
                         }
@@ -475,7 +498,7 @@ class AssistantForegroundService : Service() {
                             listenCycleRunning = false
                             try { stt.stopContinuous() } catch (_: Exception) {}
                             try { com.jarvis.assistant.ui.HudController.idle() } catch (_: Exception) {}
-                            try { com.jarvis.assistant.ui.ActivationEdgeOverlay.hide() } catch (_: Exception) {}
+                            try { com.jarvis.assistant.ui.SiriWakeOverlay.hide() } catch (_: Exception) {}
                             listener?.onStateChanged(BrainState.IDLE)
                             android.util.Log.w("JarvisService", "STT onError final")
                             resumeWakeSoon(1200L)
@@ -490,8 +513,8 @@ class AssistantForegroundService : Service() {
             }
         }
 
-        // Wait for the "Yes sir" ack to finish (cloud TTS can start late) before
-        // opening the STT window, so the recognizer never hears the ack itself.
+        // Wait for the ack TTS to finish (cloud TTS can start late) before opening the
+        // STT window. Wake-word activation has no spoken ack, so it opens almost at once.
         fun beginSttWhenQuiet(attempt: Int = 0) {
             mainHandler.postDelayed({
                 if (!listenCycleRunning) return@postDelayed
@@ -500,7 +523,7 @@ class AssistantForegroundService : Service() {
                 } else {
                     beginStt(false)
                 }
-            }, if (attempt == 0) 1600L else QUIET_POLL_MS)
+            }, if (attempt == 0) (if (speakAck) 1600L else 260L) else QUIET_POLL_MS)
         }
         beginSttWhenQuiet()
     }
@@ -515,13 +538,14 @@ class AssistantForegroundService : Service() {
             .ifBlank { speech.trim() }
 
         listener?.onTranscript(cleaned)
-        try { com.jarvis.assistant.ui.ActivationEdgeOverlay.hide() } catch (_: Exception) {}
+        try { com.jarvis.assistant.ui.HudController.thinking() } catch (_: Exception) {}
         listener?.onStateChanged(BrainState.THINKING)
 
         scope.launch {
             val (resultText, fromCloud) = processSpeech(cleaned)
 
             listener?.onStateChanged(BrainState.SPEAKING)
+            try { com.jarvis.assistant.ui.HudController.speaking() } catch (_: Exception) {}
             listener?.onResponse(resultText, fromCloud)
 
             // A full code listing read aloud is useless and slow — speak a short line
@@ -891,7 +915,7 @@ class AssistantForegroundService : Service() {
             .setContentTitle("J.A.R.V.I.S")
             .setContentText(text.ifBlank { "Standing by · tap Listen" })
             .setSmallIcon(R.drawable.ic_mic)
-            .setColor(0xFF00D9FF.toInt())
+            .setColor(0xFF38D6FF.toInt())
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
@@ -912,6 +936,7 @@ class AssistantForegroundService : Service() {
     override fun onBind(intent: Intent?): IBinder = binder
 
     override fun onDestroy() {
+        try { com.jarvis.assistant.ui.SiriWakeOverlay.hide() } catch (_: Exception) {}
         try { openWake?.stop() } catch (_: Exception) {}
         try { callAnnouncer?.stop() } catch (_: Exception) {}
         mainHandler.removeCallbacksAndMessages(null)

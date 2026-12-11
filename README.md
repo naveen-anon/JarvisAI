@@ -12,11 +12,11 @@ https://github.com/naveen-anon/JarvisAI/releases/latest/download/app-debug.apk
 
 ## ✨ Features
 
-- 🎙️ **Wake word activation** — say "Jarvis" (also Hindi/romanized: जार्विस, jarwis, jaarvis, jarviz)
+- 🎙️ **Wake word activation** — say "Hey Jarvis" (also "Jarvis"; Hindi/romanized: जार्विस, jarwis, jaarvis, jarviz); a Siri-style orb appears while listening, thinking and speaking
 - 🔇 **Soft-voice listening** — longer end-of-speech silence + multi-candidate transcripts so quieter speech is less likely to be cut off
 - ⚡ **Fully offline command engine** — works in airplane mode
 - ☁️ **Cloud fallback** — Gemini API for anything the offline brain can't handle
-- 🔵 **Arc Reactor HUD** — animated, state-aware UI (idle / listening / thinking / speaking)
+- 🔵 **Siri-style assistant surface** — animated gradient orb, state-aware UI (idle / listening / thinking / speaking), plus a floating wake-word orb over other apps
 - 💬 **Text chat** — type commands when you can't speak (same offline-first brain)
 - 📱 **WhatsApp messages** — open chat with contact + pre-filled text (tap Send once; WhatsApp does not allow silent auto-send)
 - 📞 **Calls & SMS** — English and Hindi word order ("priya ko call karo", "mummy ko sms bhejo")

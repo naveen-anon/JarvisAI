@@ -279,12 +279,20 @@ class MainActivity : AppCompatActivity(),
     }
 
     override fun onResume() {
+        com.jarvis.assistant.ui.SiriWakeOverlay.setAppVisible(true)
         com.jarvis.assistant.ui.HudController.addListener(this)
         super.onResume()
         if (::settings.isInitialized) scheduleFeedbackPromptCheck()
     }
 
+    override fun onPause() {
+        com.jarvis.assistant.ui.SiriWakeOverlay.setAppVisible(false)
+        com.jarvis.assistant.ui.HudController.removeListener(this)
+        super.onPause()
+    }
+
     override fun onDestroy() {
+        com.jarvis.assistant.ui.HudController.removeListener(this)
         if (::systemStatus.isInitialized) systemStatus.stop()
         perfHandler.removeCallbacksAndMessages(null)
         feedbackHandler.removeCallbacksAndMessages(null)

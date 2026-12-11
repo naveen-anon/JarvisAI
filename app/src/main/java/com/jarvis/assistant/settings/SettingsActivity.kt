@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.Gravity
@@ -42,6 +43,8 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var voiceTypeLabel: TextView
     private lateinit var noteText: TextView
     private lateinit var voiceAuthStatus: TextView
+    private var overlayButton: Button? = null
+    private var overlayNote: TextView? = null
     private val voiceChipRefs = mutableMapOf<String, LinearLayout>()
     private val scope = CoroutineScope(Dispatchers.Main)
 
@@ -291,13 +294,42 @@ class SettingsActivity : AppCompatActivity() {
                 settings.setWakeWordEnabled(now)
                 settings.setBackgroundListen(now)
                 wakeToggle.text = label()
-                toast(if (now) "Say \"Hey Jarvis\" to wake me." else "Background mic off. Tap to talk.")
+                toast(
+                    when {
+                        !now -> "Background mic off. Tap to talk."
+                        overlayGranted() -> "Say \"Hey Jarvis\" to wake me."
+                        else -> "Wake word on. Enable Siri Wake Overlay below for the floating orb."
+                    }
+                )
                 try {
                     val i = Intent(this@SettingsActivity, com.jarvis.assistant.service.AssistantForegroundService::class.java)
                     startForegroundService(i)
                 } catch (_: Exception) {}
             }
             addView(wakeToggle)
+            val overlayBtn = hudButton(
+                if (overlayGranted()) "SIRI WAKE OVERLAY: ON" else "ENABLE SIRI WAKE OVERLAY"
+            ) {
+                if (overlayGranted()) {
+                    toast("Siri-style wake animation is ready.")
+                } else {
+                    try {
+                        startActivity(
+                            Intent(
+                                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                android.net.Uri.parse("package:$packageName")
+                            )
+                        )
+                    } catch (_: Exception) {
+                        toast("Allow \"Display over other apps\" for Jarvis in system settings.")
+                    }
+                }
+            }
+            overlayButton = overlayBtn
+            addView(overlayBtn)
+            val overlayHelp = bodyText(overlayNoteText())
+            overlayNote = overlayHelp
+            addView(overlayHelp)
             addView(bodyText("Note: Android shows a mic indicator while the wake word listener is armed."))
         })
 
@@ -493,6 +525,28 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+
+    private fun overlayGranted(): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this)
+
+    private fun overlayNoteText(): String = if (overlayGranted()) {
+        "\"Hey Jarvis\" now shows the Siri-style orb over any app while it listens, " +
+            "thinks and replies."
+    } else {
+        "Allow \"Display over other apps\" so the Siri-style orb can appear when you " +
+            "say \"Hey Jarvis\" outside the app."
+    }
+
+    private fun refreshOverlayUi() {
+        overlayButton?.text =
+            if (overlayGranted()) "SIRI WAKE OVERLAY: ON" else "ENABLE SIRI WAKE OVERLAY"
+        overlayNote?.text = overlayNoteText()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refreshOverlayUi()
+    }
 
     override fun onDestroy() {
         tts.shutdown()
