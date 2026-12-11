@@ -1,5 +1,6 @@
 package com.jarvis.assistant.notifications
 
+import android.app.Notification
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
@@ -15,8 +16,66 @@ class JarvisNotificationListener : NotificationListenerService() {
         if (instance === this) instance = null
     }
 
-    override fun onNotificationPosted(sbn: StatusBarNotification?) {}
+    override fun onNotificationPosted(sbn: StatusBarNotification?) {
+        if (sbn == null) return
+        try {
+            maybeAnnounceCall(sbn)
+        } catch (e: Exception) {
+            Log.w(TAG, "onNotificationPosted: ${e.message}")
+        }
+    }
+
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {}
+
+    private fun maybeAnnounceCall(sbn: StatusBarNotification) {
+        val pkg = sbn.packageName ?: return
+        val isWhatsApp = pkg == "com.whatsapp" || pkg == "com.whatsapp.w4b"
+        if (!isWhatsApp) return
+
+        val n = sbn.notification ?: return
+        val extras = n.extras
+        val title = extras?.getCharSequence("android.title")?.toString()?.trim().orEmpty()
+        val text = extras?.getCharSequence("android.text")?.toString()?.trim().orEmpty()
+        val big = extras?.getCharSequence("android.bigText")?.toString()?.trim().orEmpty()
+        val all = "$title $text $big".lowercase()
+
+        // Ignore non-call / ended states.
+        if (containsAny(all, "missed", "ended", "declined", "finished", "ongoing", "tapped to return")) return
+
+        val categoryCall = n.category == Notification.CATEGORY_CALL
+        val looksLikeCall = categoryCall ||
+            containsAny(all, "incoming", "calling", "ringing", "voice call", "video call")
+        if (!looksLikeCall) return
+
+        val isVideo = containsAny(all, "video")
+        val settings = com.jarvis.assistant.util.SettingsManager(this)
+        if (isVideo && !settings.getAnnounceWhatsAppVideoCalls()) return
+        if (!isVideo && !settings.getAnnounceWhatsAppVoiceCalls()) return
+        val callType = if (isVideo) "WhatsApp video call" else "WhatsApp voice call"
+        val caller = when {
+            title.isNotBlank() && !title.equals("WhatsApp", true) && !title.equals("WhatsApp Business", true) -> title
+            else -> "unknown caller"
+        }
+
+        val key = "${sbn.key}|$caller|$isVideo|${sbn.postTime / 5000L}"
+        val now = System.currentTimeMillis()
+        synchronized(seenCallKeys) {
+            // prune old
+            val it = seenCallKeys.entries.iterator()
+            while (it.hasNext()) {
+                if (now - it.next().value > 60_000L) it.remove()
+            }
+            if (seenCallKeys.containsKey(key)) return
+            seenCallKeys[key] = now
+        }
+
+        val msg = "Incoming $callType from $caller."
+        Log.i(TAG, "announce: $msg")
+        CallAnnouncementBridge.announce(msg)
+    }
+
+    private fun containsAny(text: String, vararg needles: String): Boolean =
+        needles.any { text.contains(it) }
 
     fun summarizeActive(limit: Int = 8, appFilter: String? = null): String {
         val active = try {
@@ -80,6 +139,7 @@ class JarvisNotificationListener : NotificationListenerService() {
     companion object {
         private const val TAG = "JarvisNotif"
         @Volatile var instance: JarvisNotificationListener? = null
+        private val seenCallKeys = LinkedHashMap<String, Long>()
 
         fun summaryOrHelp(limit: Int = 8, appFilter: String? = null): String {
             val i = instance

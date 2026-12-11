@@ -2,6 +2,7 @@ package com.jarvis.assistant.ui
 
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -123,8 +124,12 @@ object SiriWakeOverlay {
                     listenerAttached = true
                 }
                 v.setHudState(HudState.LISTENING)
-                v.alpha = 0f
-                v.animate().alpha(1f).setDuration(180L).start()
+                if (ValueAnimator.areAnimatorsEnabled()) {
+                    v.alpha = 0f
+                    v.animate().alpha(1f).setDuration(180L).start()
+                } else {
+                    v.alpha = 1f
+                }
             } catch (_: Exception) {
                 view = null
             }
@@ -144,6 +149,11 @@ object SiriWakeOverlay {
         if (listenerAttached) {
             try { HudController.removeListener(hudListener) } catch (_: Exception) {}
             listenerAttached = false
+        }
+        // Respect "Remove animations": skip the fade and detach immediately.
+        if (!ValueAnimator.areAnimatorsEnabled()) {
+            removeView(v)
+            return
         }
         try {
             v.animate().cancel()
@@ -177,6 +187,7 @@ object SiriWakeOverlay {
 
         private var time = 0f
         private var spin = 0f
+        private val animationsEnabled = ValueAnimator.areAnimatorsEnabled()
         private val density = resources.displayMetrics.density
         private val scaledDensity = resources.displayMetrics.scaledDensity
 
@@ -219,8 +230,10 @@ object SiriWakeOverlay {
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
             if (width == 0 || height == 0) return
-            time += 0.045f
-            spin = (spin + 0.85f) % 360f
+            if (animationsEnabled) {
+                time += 0.045f
+                spin = (spin + 0.85f) % 360f
+            }
 
             val w = width.toFloat()
             val h = height.toFloat()
@@ -239,7 +252,7 @@ object SiriWakeOverlay {
             drawCaption(canvas, cx, cy, r)
             drawHint(canvas, cx, cy, r)
 
-            if (isAttachedToWindow) postInvalidateOnAnimation()
+            if (animationsEnabled && isAttachedToWindow) postInvalidateOnAnimation()
         }
 
         private fun drawScrim(canvas: Canvas, w: Float, h: Float) {

@@ -9,21 +9,22 @@ import android.provider.ContactsContract
 import android.telephony.PhoneStateListener
 import android.telephony.TelephonyManager
 import androidx.core.content.ContextCompat
-import com.jarvis.assistant.voice.TextToSpeechHelper
 
 class IncomingCallAnnouncer(
     private val context: Context,
-    private val ttsProvider: () -> TextToSpeechHelper?
+    private val onAnnounce: (String) -> Unit
 ) {
     private var tm: TelephonyManager? = null
     private var listening = false
     private var lastAnnounce = 0L
+    private val settings = SettingsManager(context)
 
     @Suppress("DEPRECATION")
     private val listener = object : PhoneStateListener() {
         @Deprecated("Deprecated in Java")
         override fun onCallStateChanged(state: Int, phoneNumber: String?) {
             if (state != TelephonyManager.CALL_STATE_RINGING) return
+            if (!settings.getAnnouncePhoneCalls()) return
             val now = System.currentTimeMillis()
             if (now - lastAnnounce < 4000L) return
             lastAnnounce = now
@@ -33,7 +34,7 @@ class IncomingCallAnnouncer(
                 else -> "an unknown number"
             }
             try {
-                ttsProvider()?.speak("Incoming call from $label.")
+                onAnnounce("Incoming phone call from $label.")
             } catch (_: Exception) {}
         }
     }

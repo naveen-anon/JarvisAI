@@ -1,9 +1,11 @@
 package com.jarvis.assistant.ui.compose
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -12,6 +14,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,6 +32,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -42,6 +47,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -53,6 +59,9 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -2285,18 +2294,18 @@ private fun StateStatusBar(label: String, state: HudState) {
 
 @Composable
 private fun PulsingDot(color: Color) {
-    val infinite = rememberInfiniteTransition(label = "dot")
-    val a by infinite.animateFloat(
-        0.4f, 1f,
-        infiniteRepeatable(tween(900), RepeatMode.Reverse),
-        label = "a"
+    val a = rememberLoopingFloat(
+        label = "status_dot",
+        from = 0.4f,
+        to = 1f,
+        durationMs = 900,
+        reverse = true
     )
     Box(
         modifier = Modifier
             .size(8.dp)
             .clip(CircleShape)
             .background(color.copy(alpha = a))
-            
     )
 }
 
@@ -2506,6 +2515,8 @@ fun JarvisHudScreen(
     modifier: Modifier = Modifier
 ) {
     val palette = siriPalette(ui.hudState)
+    var showModules by remember { mutableStateOf(false) }
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -2522,37 +2533,50 @@ fun JarvisHudScreen(
                 .fillMaxSize()
                 .padding(horizontal = 22.dp, vertical = 18.dp)
         ) {
-            val orbSize = (maxHeight * 0.30f).coerceIn(156.dp, 232.dp)
+            val compact = maxHeight < 600.dp
+            val orbSize = (maxHeight * 0.26f).coerceIn(136.dp, 216.dp)
             Column(
                 Modifier.fillMaxSize(),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                SiriTopBar(ui, palette)
+                SiriTopBar(ui, palette, actions.onSettings)
                 Spacer(Modifier.weight(0.9f))
-                SiriGreeting(ui)
-                Spacer(Modifier.height(24.dp))
-                SiriOrb(ui.hudState, actions.onTalk, Modifier.size(orbSize))
+                SiriGreeting(ui, compact = compact)
                 Spacer(Modifier.height(22.dp))
+                SiriOrb(ui.hudState, actions.onTalk, Modifier.size(orbSize))
+                Spacer(Modifier.height(20.dp))
                 SiriResponseText(ui.response)
                 Spacer(Modifier.weight(1f))
-                SiriActionStrip(actions, palette)
+                SiriPrimaryActions(actions, palette) { showModules = true }
                 Spacer(Modifier.height(14.dp))
                 SiriAskBar(ui.hudState, palette, actions.onTalk)
                 Spacer(Modifier.height(10.dp))
                 Text(
                     "Naveen Khatri  ·  J.A.R.V.I.S",
-                    color = Color.White.copy(alpha = 0.22f),
-                    fontSize = 9.sp,
+                    color = Color.White.copy(alpha = 0.45f),
+                    fontSize = 10.sp,
                     letterSpacing = 1.6.sp,
                     fontFamily = FontFamily.SansSerif
                 )
             }
         }
+
+        if (showModules) {
+            SiriModulesSheet(
+                palette = palette,
+                actions = actions,
+                onDismiss = { showModules = false }
+            )
+        }
     }
 }
 
 @Composable
-private fun SiriTopBar(ui: JarvisHudUiState, palette: SiriPalette) {
+private fun SiriTopBar(
+    ui: JarvisHudUiState,
+    palette: SiriPalette,
+    onSettings: () -> Unit
+) {
     val busy = ui.hudState != HudState.IDLE && ui.hudState != HudState.DONE
     val label = ui.stateLabel
         .ifBlank { "Standing by" }
@@ -2562,45 +2586,58 @@ private fun SiriTopBar(ui: JarvisHudUiState, palette: SiriPalette) {
 
     Row(
         Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column {
+        Column(Modifier.weight(1f)) {
             Text(
                 "JARVIS",
                 color = Color.White.copy(alpha = 0.92f),
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = 6.sp,
-                fontFamily = FontFamily.SansSerif
+                fontFamily = FontFamily.SansSerif,
+                maxLines = 1
             )
             Spacer(Modifier.height(3.dp))
             Text(
                 "${batteryShort(ui.battery)}  ·  ${ui.network}",
-                color = Color.White.copy(alpha = 0.32f),
-                fontSize = 9.5.sp,
+                color = Color.White.copy(alpha = 0.52f),
+                fontSize = 10.5.sp,
                 letterSpacing = 0.8.sp,
-                fontFamily = FontFamily.SansSerif
+                fontFamily = FontFamily.SansSerif,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
         Row(
             Modifier
+                .widthIn(max = 142.dp)
                 .clip(RoundedCornerShape(20.dp))
                 .background(Color.White.copy(alpha = 0.06f))
                 .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(20.dp))
-                .padding(horizontal = 12.dp, vertical = 7.dp),
+                .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             PulsingDot(if (busy) palette.a else Color(0xFF3BF0B0))
             Spacer(Modifier.width(7.dp))
             Text(
                 label,
-                color = Color.White.copy(alpha = 0.72f),
+                color = Color.White.copy(alpha = 0.78f),
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Medium,
-                fontFamily = FontFamily.SansSerif
+                fontFamily = FontFamily.SansSerif,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
+        Spacer(Modifier.width(8.dp))
+        JarvisIconButton(
+            iconRes = R.drawable.ic_settings,
+            contentDescription = "Open settings",
+            onClick = onSettings,
+            tint = Color.White.copy(alpha = 0.82f),
+            iconSize = 19.dp
+        )
     }
 }
 
@@ -2610,7 +2647,7 @@ private fun batteryShort(raw: String): String {
 }
 
 @Composable
-private fun SiriGreeting(ui: JarvisHudUiState) {
+private fun SiriGreeting(ui: JarvisHudUiState, compact: Boolean = false) {
     val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
     val hello = when {
         hour < 12 -> "Good morning"
@@ -2618,6 +2655,10 @@ private fun SiriGreeting(ui: JarvisHudUiState) {
         else -> "Good evening"
     }
     val listening = ui.hudState == HudState.LISTENING
+    val contextLine = listOf(ui.location, ui.weather)
+        .map { it.trim() }
+        .filter { it.isNotEmpty() && it != "—" }
+        .joinToString("  ·  ")
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             hello + ".",
@@ -2631,27 +2672,43 @@ private fun SiriGreeting(ui: JarvisHudUiState) {
         Spacer(Modifier.height(6.dp))
         Text(
             if (listening) "I'm listening…" else "What can I do for you?",
-            color = Color.White.copy(alpha = 0.52f),
+            color = Color.White.copy(alpha = 0.66f),
             fontSize = 15.sp,
             fontFamily = FontFamily.SansSerif,
             textAlign = TextAlign.Center
         )
+        if (contextLine.isNotEmpty() && !compact) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                contextLine,
+                color = Color.White.copy(alpha = 0.50f),
+                fontSize = 11.5.sp,
+                letterSpacing = 0.7.sp,
+                fontFamily = FontFamily.SansSerif,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 
 @Composable
 private fun SiriAurora(state: HudState, modifier: Modifier = Modifier) {
     val p = siriPalette(state)
-    val infinite = rememberInfiniteTransition(label = "siri_aurora")
-    val drift by infinite.animateFloat(
-        0f, 360f,
-        infiniteRepeatable(tween(30000, easing = LinearEasing)),
-        label = "siriDrift"
+    val drift = rememberLoopingFloat(
+        label = "siriDrift",
+        from = 0f,
+        to = 360f,
+        durationMs = 30000
     )
-    val breathe by infinite.animateFloat(
-        0.7f, 1f,
-        infiniteRepeatable(tween(5600, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "siriBreathe"
+    val breathe = rememberLoopingFloat(
+        label = "siriBreathe",
+        from = 0.7f,
+        to = 1f,
+        durationMs = 5600,
+        reverse = true,
+        easing = FastOutSlowInEasing
     )
     Canvas(modifier) {
         val diag = kotlin.math.max(size.width, size.height)
@@ -2694,30 +2751,53 @@ private fun SiriOrb(state: HudState, onClick: () -> Unit, modifier: Modifier = M
     val p = siriPalette(state)
     val active = state == HudState.LISTENING || state == HudState.SPEAKING
     val thinking = state == HudState.THINKING || state == HudState.EXECUTING
-    val infinite = rememberInfiniteTransition(label = "siri_orb_$state")
-    val spin by infinite.animateFloat(
-        0f, 360f,
-        infiniteRepeatable(tween(if (active) 7000 else 14000, easing = LinearEasing)),
-        label = "orbSpin"
+    val spin = rememberLoopingFloat(
+        label = "orbSpin",
+        from = 0f,
+        to = 360f,
+        durationMs = if (active) 7000 else 14000
     )
-    val wave by infinite.animateFloat(
-        0f, 1f,
-        infiniteRepeatable(tween(if (active) 900 else 2400, easing = LinearEasing)),
-        label = "orbWave"
+    val wave = rememberLoopingFloat(
+        label = "orbWave",
+        from = 0f,
+        to = 1f,
+        durationMs = if (active) 900 else 2400
     )
-    val breathe by infinite.animateFloat(
-        0.95f, 1.05f,
-        infiniteRepeatable(tween(2400, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "orbBreathe"
+    val breathe = rememberLoopingFloat(
+        label = "orbBreathe",
+        from = 0.95f,
+        to = 1.05f,
+        durationMs = 2400,
+        reverse = true,
+        easing = FastOutSlowInEasing
     )
-    val ripple by infinite.animateFloat(
-        0f, 1f,
-        infiniteRepeatable(tween(2800, easing = LinearEasing)),
-        label = "orbRipple"
+    val ripple = rememberLoopingFloat(
+        label = "orbRipple",
+        from = 0f,
+        to = 1f,
+        durationMs = 2800
+    )
+
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed) 0.975f else 1f,
+        animationSpec = tween(120),
+        label = "orbPress"
     )
 
     Box(
-        modifier.clickable(onClick = onClick),
+        modifier
+            .scale(pressScale)
+            .clip(CircleShape)
+            .semantics { contentDescription = "Talk to JARVIS" }
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Button,
+                onClickLabel = "Start listening",
+                onClick = onClick
+            ),
         contentAlignment = Alignment.Center
     ) {
         Canvas(Modifier.fillMaxSize()) {
@@ -2839,8 +2919,8 @@ private fun SiriResponseText(response: String) {
     ) {
         Text(
             if (hasText) text else "Try “brief me”, “open WhatsApp”, or “battery status”.",
-            color = if (hasText) Color.White.copy(alpha = 0.80f) else Color.White.copy(alpha = 0.32f),
-            fontSize = if (hasText) 15.sp else 12.5.sp,
+            color = if (hasText) Color.White.copy(alpha = 0.88f) else Color.White.copy(alpha = 0.55f),
+            fontSize = if (hasText) 15.sp else 13.sp,
             lineHeight = if (hasText) 21.sp else 18.sp,
             textAlign = TextAlign.Center,
             maxLines = 4,
@@ -2851,55 +2931,156 @@ private fun SiriResponseText(response: String) {
 }
 
 @Composable
-private fun SiriActionStrip(actions: JarvisHudActions, palette: SiriPalette) {
+private fun SiriPrimaryActions(
+    actions: JarvisHudActions,
+    palette: SiriPalette,
+    onMore: () -> Unit
+) {
     Row(
-        Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(9.dp)
     ) {
-        SiriActionChip(R.drawable.ic_info, "Briefing", palette, actions.onBriefing)
-        SiriActionChip(R.drawable.ic_cpu, "System", palette, actions.onSystem)
-        SiriActionChip(R.drawable.ic_chat, "Chat", palette, actions.onChat)
-        SiriActionChip(R.drawable.ic_eye, "Vision", palette, actions.onVision)
-        SiriActionChip(R.drawable.ic_shield, "Security", palette, actions.onSecurity)
-        SiriActionChip(R.drawable.ic_stats, "Stats", palette, actions.onStats)
-        SiriActionChip(R.drawable.ic_clock, "Clock", palette, actions.onClock)
-        SiriActionChip(R.drawable.ic_lock, "Vault", palette, actions.onPassword)
-        SiriActionChip(R.drawable.ic_settings, "Settings", palette, actions.onSettings)
+        JarvisQuickAction(
+            R.drawable.ic_chat, "Chat", palette.a, actions.onChat, Modifier.weight(1f)
+        )
+        JarvisQuickAction(
+            R.drawable.ic_info, "Briefing", palette.b, actions.onBriefing, Modifier.weight(1f)
+        )
+        JarvisQuickAction(
+            R.drawable.ic_eye, "Vision", palette.c, actions.onVision, Modifier.weight(1f)
+        )
+        JarvisQuickAction(
+            R.drawable.ic_target, "More", palette.a, onMore, Modifier.weight(1f)
+        )
+    }
+}
+
+/**
+ * Bottom module sheet. The old strip scrolled nine chips off-screen; this keeps
+ * the Siri home calm while making every module reachable in one tap, with
+ * proper 48dp+ targets and a back-button dismiss path.
+ */
+@Composable
+private fun SiriModulesSheet(
+    palette: SiriPalette,
+    actions: JarvisHudActions,
+    onDismiss: () -> Unit
+) {
+    BackHandler { onDismiss() }
+    val shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)
+    Box(Modifier.fillMaxSize()) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.58f))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onDismiss
+                )
+        )
+        Column(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .clip(shape)
+                .background(Color(0xFF0B0D16).copy(alpha = 0.98f))
+                .border(1.dp, Color.White.copy(alpha = 0.12f), shape)
+                .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 24.dp)
+        ) {
+            Box(
+                Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .width(38.dp)
+                    .height(4.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.22f))
+            )
+            Spacer(Modifier.height(16.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "Modules",
+                        color = Color.White.copy(alpha = 0.94f),
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = FontFamily.SansSerif
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        "Everything JARVIS can do",
+                        color = Color.White.copy(alpha = 0.55f),
+                        fontSize = 12.sp,
+                        fontFamily = FontFamily.SansSerif
+                    )
+                }
+                SheetCloseButton(onDismiss)
+            }
+            Spacer(Modifier.height(16.dp))
+
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                JarvisQuickAction(
+                    R.drawable.ic_info, "Briefing", palette.b,
+                    { onDismiss(); actions.onBriefing }, Modifier.weight(1f), minHeight = 72.dp
+                )
+                JarvisQuickAction(
+                    R.drawable.ic_chat, "Chat", palette.a,
+                    { onDismiss(); actions.onChat }, Modifier.weight(1f), minHeight = 72.dp
+                )
+                JarvisQuickAction(
+                    R.drawable.ic_eye, "Vision", palette.c,
+                    { onDismiss(); actions.onVision }, Modifier.weight(1f), minHeight = 72.dp
+                )
+            }
+            Spacer(Modifier.height(9.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                JarvisQuickAction(
+                    R.drawable.ic_cpu, "System", palette.a,
+                    { onDismiss(); actions.onSystem }, Modifier.weight(1f), minHeight = 72.dp
+                )
+                JarvisQuickAction(
+                    R.drawable.ic_shield, "Security", palette.b,
+                    { onDismiss(); actions.onSecurity }, Modifier.weight(1f), minHeight = 72.dp
+                )
+                JarvisQuickAction(
+                    R.drawable.ic_stats, "Stats", palette.c,
+                    { onDismiss(); actions.onStats }, Modifier.weight(1f), minHeight = 72.dp
+                )
+            }
+            Spacer(Modifier.height(9.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                JarvisQuickAction(
+                    R.drawable.ic_clock, "Clock", palette.a,
+                    { onDismiss(); actions.onClock }, Modifier.weight(1f), minHeight = 72.dp
+                )
+                JarvisQuickAction(
+                    R.drawable.ic_lock, "Vault", palette.b,
+                    { onDismiss(); actions.onPassword }, Modifier.weight(1f), minHeight = 72.dp
+                )
+                JarvisQuickAction(
+                    R.drawable.ic_settings, "Settings", palette.c,
+                    { onDismiss(); actions.onSettings }, Modifier.weight(1f), minHeight = 72.dp
+                )
+            }
+        }
     }
 }
 
 @Composable
-private fun SiriActionChip(
-    icon: Int,
-    label: String,
-    palette: SiriPalette,
-    onClick: () -> Unit
-) {
-    val shape = RoundedCornerShape(20.dp)
-    Row(
+private fun SheetCloseButton(onClick: () -> Unit) {
+    Box(
         Modifier
-            .height(38.dp)
-            .clip(shape)
+            .size(48.dp)
+            .clip(CircleShape)
             .background(Color.White.copy(alpha = 0.06f))
-            .border(1.dp, Color.White.copy(alpha = 0.10f), shape)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 13.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
+            .clickable(role = Role.Button, onClickLabel = "Close", onClick = onClick),
+        contentAlignment = Alignment.Center
     ) {
-        Icon(
-            painterResource(icon),
-            contentDescription = null,
-            tint = palette.a,
-            modifier = Modifier.size(15.dp)
-        )
-        Spacer(Modifier.width(7.dp))
         Text(
-            label,
-            color = Color.White.copy(alpha = 0.80f),
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Medium,
+            "✕",
+            color = Color.White.copy(alpha = 0.82f),
+            fontSize = 17.sp,
             fontFamily = FontFamily.SansSerif
         )
     }
@@ -2912,7 +3093,7 @@ private fun SiriAskBar(state: HudState, palette: SiriPalette, onClick: () -> Uni
     Row(
         Modifier
             .fillMaxWidth()
-            .height(60.dp)
+            .heightIn(min = 60.dp)
             .clip(shape)
             .background(
                 Brush.horizontalGradient(
@@ -2920,8 +3101,8 @@ private fun SiriAskBar(state: HudState, palette: SiriPalette, onClick: () -> Uni
                 )
             )
             .border(1.dp, Color.White.copy(alpha = 0.14f), shape)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp),
+            .clickable(role = Role.Button, onClickLabel = "Ask JARVIS", onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
@@ -2958,11 +3139,11 @@ private fun SiriAskBar(state: HudState, palette: SiriPalette, onClick: () -> Uni
 
 @Composable
 private fun SiriMiniWave(active: Boolean, color: Color, modifier: Modifier = Modifier) {
-    val infinite = rememberInfiniteTransition(label = "siri_mini_wave")
-    val phase by infinite.animateFloat(
-        0f, 1f,
-        infiniteRepeatable(tween(if (active) 620 else 1800, easing = LinearEasing)),
-        label = "miniWavePhase"
+    val phase = rememberLoopingFloat(
+        label = "miniWavePhase",
+        from = 0f,
+        to = 1f,
+        durationMs = if (active) 620 else 1800
     )
     Canvas(modifier.width(46.dp).height(18.dp)) {
         val n = 5

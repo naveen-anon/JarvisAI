@@ -1,128 +1,89 @@
 # 🛠️ CHANGES.md — Bugs Fixed + Features Added
 
-This document lists what was broken, what was fixed, and what was added across passes.
+A chronological record of what was broken, what was fixed, and what was added across
+each pass. For the current feature catalog, see **README.md**.
 
 ---
 
-## 🔄 Pass 7 — No self-wake + quieter wake engine
+## 🐛 Pass 1 — Core reliability
 
-JARVIS would sometimes wake itself while talking (its own reply contains "Jarvis"/"sir"),
-and the wake engine could re-arm before cloud TTS had even started.
-
-- **Wake ignored while speaking** — `onWake` now checks `TextToSpeechHelper.isSpeaking()`
-  and drops detections that arrive during a reply or proactive alert.
-- **Re-arm only after TTS goes quiet** — `resumeWakeSoon()` now polls TTS state
-  (`QUIET_POLL_MS`, bounded to ~12 s) instead of arming on a fixed delay.
-- **ElevenLabs request window counts as speaking** — an in-flight cloud request is
-  reported as "playing" so the wake engine can't arm between request and playback.
-- **"Yes sir" ack must finish first** — the STT window opens only after the ack has
-  finished, even when cloud voice latency delays playback past the old 1.6 s delay.
-- **No stale re-arm races** — pending wake re-arms are cancelled on explicit
-  Listen/wake taps, and the wake engine is stopped while a reply is spoken.
-- **Stricter detection** — OpenWakeWord threshold raised to **0.45** with its own
-  score gate + **2.5 s** debounce; Porcupine sensitivity lowered to **0.40**.
-  `OpenWakeWordEngine.isRunning()` / `PiperTtsEngine.isSpeaking()` /
-  `ElevenLabsTtsClient.isPlaying()` expose engine state for these checks.
+1. Offline brain existed but was never called — the service went straight to Gemini.
+2. No-internet Gemini calls crashed the process — added offline-first routing + try/catch.
+3. Real `isOnline()` check (INTERNET capability + VALIDATED network).
+4. TTS language was set before the engine was ready — moved into `onInit` + queue.
+5. UI was never bound to the service — `AssistantListener` wired end to end.
+6. Notes lived in an in-memory map — replaced with `PersistentMemory` (SharedPreferences).
+7. Hardcoded weather API key — moved to `BuildConfig` / CI secrets.
 
 ---
 
-## 🎨 Pass 8 — Siri-style UI polish
+## 🔄 Pass 2 — Auto Learn + volume/music/alarm/timer
 
-The HUD was still very "Iron Man telemetry": monospace everywhere, a mechanical arc
-reactor, dense module tiles, and a flat dark background. Reworked into a calm,
-Siri-like assistant surface while keeping every action reachable.
-
-- **New home screen** (`JarvisHudScreen`): big greeting, living gradient **orb** that
-  breathes when idle, pulses with ripples + a reactive waveform ring while
-  listening/speaking, and orbits thinking dots while processing.
-- **Ambient aurora background** — soft drifting colour blobs behind the UI, tinted by
-  state (blue/violet idle, cyan listening, violet/pink thinking, mint speaking).
-- **Frosted glass language** — pill status chip, suggestion capsules, and a rounded
-  "Ask JARVIS" bar with a gradient mic button and mini equaliser.
-- **Typography** — system sans-serif with light/medium weights instead of monospace;
-  greeting, response text centered; all nine actions (Briefing, System, Chat, Vision,
-  Security, Stats, Clock, Vault, Settings) in a horizontally scrollable chip strip.
-- **Shared theme** (`JarvisTheme.kt`) updated for Stats/Security/Briefing/Clock/Core/
-  Vault screens: 24 dp frosted cards with a top specular edge, pill buttons, white
-  12 % hairline borders, softer palette (`#05060B` backdrop).
-- **Window chrome** (`themes.xml`) matches the new near-black backdrop and cyan accent.
+- Wired the previously dead `AutoLearnEngine` into `OfflineBrain`.
+- Added offline commands for volume, media keys, alarms and timers.
+- Whole-word matching for `mute`; added Hindi keywords.
+- Speech recognizer locale now follows the device default.
 
 ---
 
-## 🧭 Pass 9 — One palette across every page + tighter headers
+## 🔄 Pass 3 — Vision + Phase 5 features
 
-The home HUD was already Siri-style, but Chat, Security, Stats, Briefing, Clock,
-System Core, Vault, Settings, Feedback and Vision still used the old cyan/monospace
-HUD styling, and their headers sat lower/differently from the home header.
-
-- **Shared screen chrome** (`JarvisScaffold.kt`): `JarvisScreenBackground`,
-  `JarvisScreenHeader` and `JarvisStatusPill` now give every page the same
-  `#05060B` gradient + soft cyan/violet aurora, glass back button, sans-serif
-  title and compact 14–16 dp header spacing as the home screen.
-- **All secondary screens** (Security, Stats, Briefing, Clock, System Core,
-  Password Vault) switched from monospace to the system sans-serif and now use
-  the shared header/background; their content starts right under the header.
-- **Chat** rebuilt in the same language: glass back button, "Chat" title with
-  "J.A.R.V.I.S · standing by", rounded glass input pill, gradient Send button,
-  gradient user bubbles and frosted JARVIS bubbles. Fixed the auto-scroll so a
-  short conversation stays at the top instead of being pushed to the bottom of
-  the screen.
-- **Settings / Feedback** palette and typefaces updated (`#38D6FF` accent,
-  `#F2FBFF` text, white-glass cards; corner-frame overlay removed).
-- **Vision** recolored to the new palette with a glass mode-chip row and a
-  visible scan frame / shutter ring.
-- **XML palette** (`colors.xml`, glass/bubble/chip drawables) and avatar icons
-  refreshed to the home colors.
+- **Vision:** CameraX + ML Kit OCR / objects / faces, processed on-device only.
+- **App lock:** PIN hash + Accessibility overlay `LockScreenActivity`.
+- **PC bridge:** TCP port 8765, same command pipeline as voice.
+- **Web search / weather by voice / daily summary notification.**
+- `processSpeech()` is shared by voice and the PC bridge.
 
 ---
 
-## 🎙️ Pass 10 — Siri-style wake word activation
+## 🔄 Pass 4 — Crash fixes, on-device diagnostics, Settings + Stats screens
 
-"Hey Jarvis" previously only drew a thin coloured frame around the screen while the
-app was open; the wake interaction still felt like the old HUD.
+### Real crash found and fixed
+`NetworkStatusManager.getSignalLabel()` called `WifiManager.getConnectionInfo()` without
+`ACCESS_WIFI_STATE` — a `SecurityException` every few seconds on the HUD. Added the
+permission plus a `try/catch` fallback label.
 
-- **Floating Siri orb** (`SiriWakeOverlay.kt`) — saying "Hey Jarvis" outside the app
-  now shows a full-screen dim/blurred backdrop with the same animated gradient orb
-  as the home screen, a "Listening… / Thinking… / Speaking…" caption and a reactive
-  waveform ring. It is non-interactive, so the app underneath keeps its focus.
-- **Stays for the whole turn** — the orb remains visible while the command is
-  processed and the reply is spoken, then fades out once TTS is quiet.
-- **No duplicate orb in-app** — when JARVIS is already in the foreground the home
-  orb animates instead (`MainActivity` tells the overlay the app is visible).
-- **Siri-style confirmation** — wake-word detection now plays a short soft chime and
-  opens the mic in ~0.26 s instead of speaking "Yes sir"; explicit taps keep the
-  spoken acknowledgement.
-- **Overlay permission helper** — Settings → Wake Word has a "Siri Wake Overlay"
-  button that opens "Display over other apps" and refreshes its state on return.
-- Removed the old `ActivationEdgeOverlay` edge-glow implementation.
+### On-device crash reporter (`diagnostics/CrashHandler.kt`, `JarvisApplication.kt`)
+Global `UncaughtExceptionHandler` writes stack traces to a local file; `MainActivity`
+shows a copyable dialog on the next launch (no adb/root required).
+
+### Hindi word-order call/SMS (`OfflineBrain.kt`)
+Natural order **“Ashu ko call karo”** matched incorrectly before; the Hindi-order regex
+now runs first. Same fix for SMS. “wifi” also matches “wi-fi” / “wi fi”.
+
+### TTS voice settings (`TextToSpeechHelper.kt`)
+Re-reads `SettingsManager` pitch/rate before every utterance so “change voice” and
+“speak faster” actually apply immediately.
+
+### Settings + Usage Stats screens
+Visual controls for voice, name and notes; a dashboard for streak, totals, top apps and
+contacts. `recordInteraction()` is wired from the service.
 
 ---
 
+## 🔄 Pass 5 — Build fix, HUD polish, text chat
 
-README and the website were updated to catch up with features that had landed in code but
-weren't documented anywhere yet:
+### Kotlin compile fix (`settings/StatsActivity.kt`)
+CI failed on `:app:compileDebugKotlin` with illegal string escapes (`\(` / `\)`) and
+broken template tokens on the “Using Jarvis for N days” line. Replaced with proper
+Kotlin string templates: `${stats.firstUsedDaysAgo}` and
+`${if (stats.firstUsedDaysAgo != 1) "s" else ""}`.
 
-- **Telegram messaging** — same pre-filled-chat pattern as WhatsApp (`telegram_message` action,
-  Hindi + English word order both supported).
-- **Voice authentication** — optional on-device voiceprint enrollment/check (Settings screen),
-  gates command execution once per app session rather than per command.
-- **Home screen widget** — one-tap listening trigger without opening the app.
-- **Lock-screen quick action** — a "🎙 Listen" button on the persistent notification, tappable
-  without unlocking the device.
-- **Feedback screen** — sends star rating + message straight to the `jarvis-site` Cloudflare
-  Worker's feedback store, visible in that project's own `/admin` dashboard.
-- **Smart App Navigator** — handles compound commands like "open Flipkart and search watches
-  under 500" instead of just plain app-launch commands.
-- **Dual cloud brain** — Groq (fast, free-tier Llama-based) added alongside Gemini as a second
-  online fallback option.
-- **Liquid glass UI** — translucent frosted-panel styling (semi-transparent fill + top-edge
-  specular highlight) applied across the HUD, Settings, Stats, Feedback, and Chat screens.
-- Fixed: arc reactor accent color chosen in Settings wasn't reflected on the HUD until a full
-  app restart — `MainActivity.onResume()` now re-applies it every time the screen becomes
-  visible again, not just once in `onCreate()`.
-- Fixed: a Kotlin compile error in `LockScreenActivity` (`setStroke(3, 0x8000E5FF)`) — the hex
-  literal exceeds `Int.MAX_VALUE` and defaults to `Long`, which doesn't match either `setStroke`
-  overload. Fixed with an explicit `.toInt()`.
+### HUD chrome (`themes.xml`, `AndroidManifest.xml`, `HudOverlayView.kt`)
+- Default `Theme.AppCompat.DayNight` showed a grey ActionBar that clashed with the cyan
+  HUD. Added `Theme.Jarvis` (`Theme.AppCompat.NoActionBar`) with status/navigation bar
+  and window background `#03080E`.
+- Removed the four cyan corner brackets from `HudOverlayView.drawCornerBrackets()`.
+
+### Text chat (`chat/ChatActivity.kt`, `activity_chat.xml`)
+- **💬 CHAT** opens `ChatActivity`.
+- Bubble UI + input + Send; same offline-first pipeline via
+  `AssistantForegroundService.submitText()` → `handleUserSpeech()`.
+- Replies are tagged `[OFFLINE]` when from `OfflineBrain`; TTS still speaks.
+
+### Public release download (`.github/workflows/build.yml`)
+On push to `main`, CI publishes the prerelease tag `latest` with `app-debug.apk`, so the
+APK is downloadable without logging into GitHub Actions artifacts.
 
 ---
 
@@ -142,8 +103,8 @@ Hardware mic gain still cannot be raised from app code — keep the phone close 
 `hi-IN` / `en-IN` in system speech settings for best results.
 
 ### WhatsApp message phrases (`brain/OfflineBrain.kt`, `executor/CommandExecutor.kt`)
-Chat phrase like **"WhatsApp pe XploitNinja ko sms kro hlo"** was matching the plain SMS
-path with a null body → `"Missing recipient or message."`
+A phrase like **“WhatsApp pe XploitNinja ko sms kro hlo”** matched the plain SMS path
+with a null body → `"Missing recipient or message."`
 
 Fixed with flexible offline patterns (no forced `ki` / `saying`):
 
@@ -151,90 +112,167 @@ Fixed with flexible offline patterns (no forced `ki` / `saying`):
 - `NAME ko whatsapp pe sms kro MESSAGE`
 - English: `whatsapp NAME saying …`, `message NAME on whatsapp saying …`
 
-`CommandExecutor.whatsappMessage()` opens WhatsApp / `wa.me` with text pre-filled.
-**Silent auto-send is intentionally impossible** on consumer WhatsApp; user taps Send once.
-10-digit numbers default to India (`91…`) for `wa.me`.
+`CommandExecutor.whatsappMessage()` opens WhatsApp / `wa.me` with the text pre-filled.
+**Silent auto-send is intentionally impossible** on consumer WhatsApp; the user taps Send
+once. 10-digit numbers default to India (`91…`) for `wa.me`.
 
 ---
 
-## 🔄 Pass 5 — Build fix, HUD polish, text chat
+## 🔄 Pass 7 — No self-wake + quieter wake engine
 
-### Kotlin compile fix (`settings/StatsActivity.kt`)
-CI failed on `:app:compileDebugKotlin` with illegal string escapes (`\(` / `\)`) and
-broken template tokens on the "Using Jarvis for N days" line. Replaced with proper
-Kotlin string templates: `${stats.firstUsedDaysAgo}` and
-`${if (stats.firstUsedDaysAgo != 1) "s" else ""}`.
+JARVIS would sometimes wake itself while talking (its own reply contains “Jarvis”/“sir”),
+and the wake engine could re-arm before cloud TTS had even started.
 
-### HUD chrome (`themes.xml`, `AndroidManifest.xml`, `HudOverlayView.kt`)
-- Default `Theme.AppCompat.DayNight` showed a grey ActionBar that clashed with the cyan HUD.
-  Added `Theme.Jarvis` (`Theme.AppCompat.NoActionBar`) with status/navigation bar and
-  window background `#03080E`.
-- Removed the four cyan corner brackets from `HudOverlayView.drawCornerBrackets()`.
-
-### Text chat (`chat/ChatActivity.kt`, `activity_chat.xml`)
-- **💬 CHAT** chip on the HUD opens `ChatActivity`.
-- Bubble UI + EditText + SEND; same offline-first pipeline via
-  `AssistantForegroundService.submitText()` → `handleUserSpeech()`.
-- Replies tagged `[OFFLINE]` when from `OfflineBrain`; TTS still speaks.
-
-### Public release download (`.github/workflows/build.yml`)
-On push to `main`, CI publishes prerelease tag `latest` with `app-debug.apk` so the APK
-is downloadable without logging into GitHub Actions artifacts.
+- **Wake ignored while speaking** — `onWake` now checks `TextToSpeechHelper.isSpeaking()`
+  and drops detections that arrive during a reply or proactive alert.
+- **Re-arm only after TTS goes quiet** — `resumeWakeSoon()` now polls TTS state
+  (`QUIET_POLL_MS`, bounded to ~12 s) instead of arming on a fixed delay.
+- **ElevenLabs request window counts as speaking** — an in-flight cloud request is
+  reported as “playing” so the wake engine can't arm between request and playback.
+- **“Yes sir” ack must finish first** — the STT window opens only after the ack has
+  finished, even when cloud voice latency delays playback past the old 1.6 s delay.
+- **No stale re-arm races** — pending wake re-arms are cancelled on explicit
+  Listen/wake taps, and the wake engine is stopped while a reply is spoken.
+- **Stricter detection** — OpenWakeWord threshold raised to **0.45** with its own score
+  gate + **2.5 s** debounce; Porcupine sensitivity lowered to **0.40**.
+  `OpenWakeWordEngine.isRunning()` / `PiperTtsEngine.isSpeaking()` /
+  `ElevenLabsTtsClient.isPlaying()` expose engine state for these checks.
 
 ---
 
-## 🔄 Pass 4 — Crash fixes, on-device diagnostics, Settings + Stats screens
+## 🎨 Pass 8 — Siri-style UI polish
 
-### Real crash found and fixed
-`NetworkStatusManager.getSignalLabel()` called `WifiManager.getConnectionInfo()` without
-`ACCESS_WIFI_STATE` — `SecurityException` every few seconds on the HUD. Added the
-permission and a `try/catch` fallback label.
+The HUD was still very “Iron Man telemetry”: monospace everywhere, a mechanical arc
+reactor, dense module tiles and a flat dark background. Reworked into a calm, Siri-like
+assistant surface while keeping every action reachable.
 
-### On-device crash reporter (`diagnostics/CrashHandler.kt`, `JarvisApplication.kt`)
-Global `UncaughtExceptionHandler` writes stack traces to a local file; `MainActivity`
-shows a copyable dialog on next launch (no adb/root).
-
-### Hindi word-order call/SMS (`OfflineBrain.kt`)
-Natural order **"Ashu ko call karo"** matched incorrectly before; Hindi-order regex runs
-first. Same for SMS. "wifi" also matches "wi-fi" / "wi fi".
-
-### TTS voice settings (`TextToSpeechHelper.kt`)
-Re-reads `SettingsManager` pitch/rate before every utterance so "change voice" /
-"speak faster" actually apply.
-
-### Settings + Usage Stats screens
-Visual controls for voice, name, notes; dashboard for streak, totals, top apps/contacts.
-`recordInteraction()` wired from the service.
+- **New home screen** (`JarvisHudScreen`): big greeting, living gradient **orb** that
+  breathes when idle, pulses with ripples + a reactive waveform ring while
+  listening/speaking, and orbits thinking dots while processing.
+- **Ambient aurora background** — soft drifting colour blobs behind the UI, tinted by
+  state (blue/violet idle, cyan listening, violet/pink thinking, mint speaking).
+- **Frosted glass language** — pill status chip, suggestion capsules, and a rounded
+  “Ask JARVIS” bar with a gradient mic button and mini equaliser.
+- **Typography** — system sans-serif with light/medium weights instead of monospace;
+  greeting and response text centered.
+- **Shared theme** (`JarvisTheme.kt`) updated for Stats/Security/Briefing/Clock/Core/
+  Vault screens: 24 dp frosted cards with a top specular edge, pill buttons, white 12 %
+  hairline borders, softer palette (`#05060B` backdrop).
+- **Window chrome** (`themes.xml`) matches the new near-black backdrop and cyan accent.
 
 ---
 
-## 🔄 Pass 3 — Vision + Phase 5 features
+## 🧭 Pass 9 — One palette across every page + tighter headers
 
-- **Vision:** CameraX + ML Kit OCR / objects / faces (on-device only).
-- **App lock:** PIN hash + Accessibility overlay `LockScreenActivity`.
-- **PC bridge:** TCP port 8765, same pipeline as voice.
-- **Web search / weather by voice / daily summary notification.**
-- `processSpeech()` shared by voice + PC bridge.
+The home HUD was already Siri-style, but Chat, Security, Stats, Briefing, Clock, System
+Core, Vault, Settings, Feedback and Vision still used the old cyan/monospace HUD styling,
+and their headers sat lower/differently from the home header.
+
+- **Shared screen chrome** (`JarvisScaffold.kt`): `JarvisScreenBackground`,
+  `JarvisScreenHeader` and `JarvisStatusPill` now give every page the same `#05060B`
+  gradient + soft cyan/violet aurora, glass back button, sans-serif title and compact
+  14–16 dp header spacing as the home screen.
+- **All secondary screens** (Security, Stats, Briefing, Clock, System Core, Password
+  Vault) switched from monospace to the system sans-serif and now use the shared
+  header/background; content starts right under the header.
+- **Chat** rebuilt in the same language: glass back button, “Chat” title with
+  “J.A.R.V.I.S · standing by”, rounded glass input pill, gradient Send button, gradient
+  user bubbles and frosted JARVIS bubbles. Fixed auto-scroll so a short conversation
+  stays at the top instead of being pushed to the bottom.
+- **Settings / Feedback** palette and typefaces updated (`#38D6FF` accent, `#F2FBFF`
+  text, white-glass cards; corner-frame overlay removed).
+- **Vision** recolored to the new palette with a glass mode-chip row and a visible scan
+  frame / shutter ring.
+- **XML palette** (`colors.xml`, glass/bubble/chip drawables) and avatar icons refreshed
+  to the home colors.
 
 ---
 
-## 🔄 Pass 2 — Auto Learn + volume/music/alarm/timer
+## 🎙️ Pass 10 — Siri-style wake word activation
 
-- Wired dead `AutoLearnEngine` into `OfflineBrain`.
-- Volume, media keys, alarm, timer offline commands.
-- Whole-word `mute`; Hindi keywords; recognizer locale = device default.
+“Hey Jarvis” previously only drew a thin coloured frame around the screen while the app
+was open; the wake interaction still felt like the old HUD.
+
+- **Floating Siri orb** (`SiriWakeOverlay.kt`) — saying “Hey Jarvis” outside the app now
+  shows a full-screen dim/blurred backdrop with the same animated gradient orb as the
+  home screen, a “Listening… / Thinking… / Speaking…” caption and a reactive waveform
+  ring. It is non-interactive, so the app underneath keeps focus.
+- **Stays for the whole turn** — the orb remains visible while the command is processed
+  and the reply is spoken, then fades out once TTS is quiet.
+- **No duplicate orb in-app** — when JARVIS is already in the foreground the home orb
+  animates instead (`MainActivity` tells the overlay the app is visible).
+- **Siri-style confirmation** — wake-word detection plays a short soft chime and opens
+  the mic in ~0.26 s instead of speaking “Yes sir”; explicit taps keep the spoken
+  acknowledgement.
+- **Overlay permission helper** — Settings → Wake Word has a “Siri Wake Overlay” button
+  that opens “Display over other apps” and refreshes its state on return.
+- Removed the old `ActivationEdgeOverlay` edge-glow implementation.
 
 ---
 
-## 🐛 Pass 1 — Core reliability (summary)
+## 🧭 Pass 11 — Siri UI 2.0 (design pass)
 
-1. Offline brain existed but was never called — service went straight to Gemini.  
-2. No-internet Gemini calls crashed the process — offline-first + try/catch.  
-3. Real `isOnline()` (INTERNET + VALIDATED).  
-4. TTS language set before engine ready — moved into `onInit` + queue.  
-5. UI never bound to service — `AssistantListener` wired.  
-6. Notes in memory map — replaced with `PersistentMemory` (SharedPreferences).  
-7. Hardcoded weather API key — moved to BuildConfig / CI secrets.  
+Applied a UI/UX review to the assistant surface while keeping the JARVIS palette and the
+Siri orb identity.
+
+- **Calm home, everything one tap away** — the nine-chip scrolling strip became a 4-item
+  quick row (Chat, Briefing, Vision, More) plus a bottom **Modules** sheet that exposes
+  System, Security, Stats, Clock, Vault, Calls and Settings, dismissed with Back.
+- **48 dp touch targets** — icon buttons, module tiles, chips, the ask bar and the back
+  button now meet Android's minimum; press feedback is a 120 ms scale, not a layout shift.
+- **Readable secondary text** — status metadata, subtitles, placeholders and footers
+  raised from 9–42 % white to ~50–66 % so dark-surface contrast checks pass.
+- **Reduced-motion support** — `rememberLoopingFloat` and
+  `ValueAnimator.areAnimatorsEnabled()` make the aurora, orb, waveform, status dot and
+  floating wake overlay render a static frame when “Remove animations” is on; the wake
+  overlay also stops its 60 fps invalidation loop in that mode.
+- **Accessibility labels** — the orb and settings/back/close controls expose roles and
+  content descriptions; icon tiles keep their visible text labels.
+- **Adaptive spacing** — the home orb scales with available height and hides the
+  weather/location line on short screens so compact devices don't clip.
+- **Shared UI kit** (`JarvisUiKit.kt`) — `JarvisIconButton`, `JarvisQuickAction`,
+  `rememberReducedMotion` and `rememberLoopingFloat` centralise the new patterns.
+
+---
+
+## 📝 Documentation catch-up — previously undocumented features
+
+README and the website were updated to catch up with features that had landed in code
+but were not documented anywhere:
+
+- **Telegram messaging** — same pre-filled-chat pattern as WhatsApp (`telegram_message`
+  action, Hindi + English word order supported).
+- **Voice authentication** — optional on-device voiceprint enrollment/check (Settings
+  screen), gating command execution once per app session rather than per command.
+- **Home screen widget** — one-tap listening trigger without opening the app.
+- **Lock-screen quick action** — a “🎙 Listen” button on the persistent notification,
+  tappable without unlocking the device.
+- **Feedback screen** — sends star rating + message straight to the developer's
+  `jarvis-site` Cloudflare Worker feedback store.
+- **Smart App Navigator** — handles compound commands like “open Flipkart and search
+  watches under 500” instead of just plain app-launch commands.
+- **Dual cloud brain** — Groq (fast, free-tier) added alongside Gemini as a second online
+  fallback.
+- **Liquid glass UI** — translucent frosted-panel styling applied across the HUD,
+  Settings, Stats, Feedback and Chat screens.
+- Fixed: arc reactor accent color chosen in Settings wasn't reflected on the HUD until a
+  full app restart — `MainActivity.onResume()` now re-applies it every time the screen
+  becomes visible again.
+- Fixed: a Kotlin compile error in `LockScreenActivity` (`setStroke(3, 0x8000E5FF)`) —
+  the hex literal exceeds `Int.MAX_VALUE` and defaults to `Long`. Fixed with `.toInt()`.
+
+The README was later rewritten as a complete feature catalog covering wake engines, TTS
+chain, vision, screen intelligence, macros, reminders, briefing/debrief, notifications,
+security, vault, PC bridge, accessibility and the backend.
+
+---
+
+## 🗑️ Removed — Armor Archive
+
+Earlier builds experimented with an “Armor Archive” (Mark IV, Silver Centurion, War
+Machine, suit vectors and an equip-suit hall). That feature was later **removed** from the
+shipping app. The `showArmor` / `equipSuit` actions now respond with a short “Armor archive
+was removed” message, and the README no longer advertises it.
 
 ---
 
@@ -250,6 +288,7 @@ Separate Worker under `jarvis-backend/`:
 | `DELETE /updates` | Admin delete by index |
 
 Bindings: `RATE_LIMIT_KV`, `UPDATES_KV`. Secrets: `GEMINI_API_KEY`, `ADMIN_TOKEN`.
+The proxy allows 50 requests per device per day and keeps the latest 30 updates.
 
 ---
 
@@ -261,18 +300,4 @@ Prefer GitHub Actions (`assembleDebug` on `main`) for a real compile. Locally:
 ./gradlew clean assembleDebug
 ```
 
----
-
-## 🔄 Pass — Armor Archive Expansion & Design Polish (public Jarvis apps inspired)
-
-### Armor suits expanded (SuitRepository + SuitMark)
-- Added **Mark IV**, **Mark XXXIII Silver Centurion**, and **War Machine** to the equippable list.
-- Descriptions refined to match MCU / public Iron Man armor archive style (similar to the official Iron Man 3 JARVIS second-screen app suit database).
-- Vector resource mapping reused intelligently so every new suit has a visual without requiring new bitmaps.
-
-### Suit vector designs improved
-- `ic_suit_mark3.xml` — significantly more detailed classic red-gold silhouette (helmet trim, chest accents, knee plates, boot detail, layered arc reactor).
-- `ic_suit_mark1.xml` — bulkier cave-prototype look with crude plating and amber reactor.
-- `ic_suit_mark2.xml` — clean silver test-frame silhouette with bright cyan reactor.
-
-These changes bring the on-device Armor Archive closer to the visual quality users expect from popular public Jarvis / Iron Man themed Android experiences while staying fully offline and vector-based.
+The project builds with JDK 17+ and Android SDK 34 (min SDK 26).

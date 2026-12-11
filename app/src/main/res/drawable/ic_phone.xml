@@ -1,0 +1,17 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Handset -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#00D9FF"
+        android:strokeWidth="1.6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M7.2,3.5 L9.6,3.5 L10.8,7.2 L8.9,8.5 C9.8,10.6 11.4,12.2 13.5,13.1 L14.8,11.2 L18.5,12.4 L18.5,14.8 C18.5,17 16.7,18.6 14.5,18.3 C8.9,17.5 6.5,15.1 5.7,9.5 C5.4,7.3 7,5.5 9.2,5.5" />
+    <path
+        android:fillColor="#00D9FF"
+        android:pathData="M16.2,4.2 C18.2,5.3 19.2,6.3 20.3,8.3 L19.1,8.9 C18.2,7.2 17.4,6.4 15.7,5.5 Z" />
+</vector>

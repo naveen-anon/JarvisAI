@@ -70,6 +70,9 @@ class SettingsActivity : AppCompatActivity() {
     private val hudTextDim = Color.parseColor("#A9BCC6")
     private val bg = Color.parseColor("#05060B")
 
+    /** Density-independent px for the few places that size views directly. */
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
     private fun hudButton(label: String, filled: Boolean = false, iconRes: Int? = null, onClick: () -> Unit) = Button(this).apply {
         text = label
         isAllCaps = false
@@ -235,11 +238,12 @@ class SettingsActivity : AppCompatActivity() {
             gravity = Gravity.CENTER_VERTICAL
             addView(TextView(this@SettingsActivity).apply {
                 text = "‹"
+                contentDescription = "Back"
                 setTextColor(Color.parseColor("#E6FFFFFF"))
                 textSize = 24f
                 gravity = Gravity.CENTER
                 background = ContextCompat.getDrawable(this@SettingsActivity, R.drawable.bg_back_circle)
-                layoutParams = LinearLayout.LayoutParams(120, 120)
+                layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
                 isClickable = true
                 setOnClickListener { finish() }
             })
@@ -254,7 +258,7 @@ class SettingsActivity : AppCompatActivity() {
                 })
                 addView(TextView(this@SettingsActivity).apply {
                     text = "J.A.R.V.I.S · preferences"
-                    setTextColor(Color.parseColor("#66FFFFFF"))
+                    setTextColor(Color.parseColor("#99FFFFFF"))
                     textSize = 11.5f
                     setPadding(0, 8, 0, 0)
                 })

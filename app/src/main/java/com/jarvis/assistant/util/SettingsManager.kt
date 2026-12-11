@@ -98,6 +98,19 @@ class SettingsManager(context: Context) {
     fun setSuitSecondaryColor(color: String) = prefs.edit().putString("suit_secondary", color).apply()
 
 
+    // Incoming call announcements (phone + WhatsApp)
+    fun getAnnouncePhoneCalls(): Boolean = prefs.getBoolean("announce_phone_calls", true)
+    fun setAnnouncePhoneCalls(enabled: Boolean) =
+        prefs.edit().putBoolean("announce_phone_calls", enabled).apply()
+
+    fun getAnnounceWhatsAppVoiceCalls(): Boolean = prefs.getBoolean("announce_wa_voice", true)
+    fun setAnnounceWhatsAppVoiceCalls(enabled: Boolean) =
+        prefs.edit().putBoolean("announce_wa_voice", enabled).apply()
+
+    fun getAnnounceWhatsAppVideoCalls(): Boolean = prefs.getBoolean("announce_wa_video", true)
+    fun setAnnounceWhatsAppVideoCalls(enabled: Boolean) =
+        prefs.edit().putBoolean("announce_wa_video", enabled).apply()
+
     fun getProactiveAlertsEnabled(): Boolean = prefs.getBoolean("proactive_alerts", true)
     fun setProactiveAlertsEnabled(enabled: Boolean) = prefs.edit().putBoolean("proactive_alerts", enabled).apply()
     fun getBatteryAlertThreshold(): Int = prefs.getInt("battery_alert_threshold", 20)

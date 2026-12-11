@@ -25,6 +25,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -89,11 +92,12 @@ fun JarvisScreenHeader(
         if (onBack != null) {
             Box(
                 Modifier
-                    .size(42.dp)
+                    .size(48.dp)
                     .clip(CircleShape)
                     .background(Color.White.copy(alpha = 0.06f))
                     .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
-                    .clickable(onClick = onBack),
+                    .semantics { contentDescription = "Back" }
+                    .clickable(role = Role.Button, onClickLabel = "Back", onClick = onBack),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
@@ -118,8 +122,8 @@ fun JarvisScreenHeader(
                 Spacer(Modifier.height(3.dp))
                 Text(
                     subtitle,
-                    color = Color.White.copy(alpha = 0.42f),
-                    fontSize = 11.5.sp,
+                    color = Color.White.copy(alpha = 0.55f),
+                    fontSize = 12.sp,
                     fontFamily = FontFamily.SansSerif
                 )
             }

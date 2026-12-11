@@ -1,100 +1,331 @@
-# 🤖 Jarvis AI — Offline-First Android Voice Assistant
+# 🤖 JARVIS AI — Offline-First Android Voice Assistant
 
-A voice-controlled Android assistant that runs most commands **entirely on-device** —
-no internet required for app control, calls, texts, WhatsApp drafts, settings, time/date,
-math, or notes. When it doesn't recognize something locally *and* you're online, it falls
-back to Google's Gemini API for general conversation.
+A voice-first Android assistant that runs the vast majority of its commands **entirely
+on-device** — no internet required for app control, calls, texts, WhatsApp / Telegram
+drafts, device settings, alarms, reminders, notes, clipboard, screen reading, vision,
+security checks and more. When the offline brain doesn't recognize something *and* the
+phone has a validated connection, JARVIS falls back to a cloud LLM for conversation and
+reasoning.
 
-**Public download (no login):**  
+**Public download (no login):**
 https://github.com/naveen-anon/JarvisAI/releases/latest/download/app-debug.apk
 
 ---
 
-## ✨ Features
+## 📚 Complete feature catalog
 
-- 🎙️ **Wake word activation** — say "Hey Jarvis" (also "Jarvis"; Hindi/romanized: जार्विस, jarwis, jaarvis, jarviz); a Siri-style orb appears while listening, thinking and speaking
-- 🔇 **Soft-voice listening** — longer end-of-speech silence + multi-candidate transcripts so quieter speech is less likely to be cut off
-- ⚡ **Fully offline command engine** — works in airplane mode
-- ☁️ **Cloud fallback** — Gemini API for anything the offline brain can't handle
-- 🔵 **Siri-style assistant surface** — animated gradient orb, state-aware UI (idle / listening / thinking / speaking), plus a floating wake-word orb over other apps
-- 💬 **Text chat** — type commands when you can't speak (same offline-first brain)
-- 📱 **WhatsApp messages** — open chat with contact + pre-filled text (tap Send once; WhatsApp does not allow silent auto-send)
-- 📞 **Calls & SMS** — English and Hindi word order ("priya ko call karo", "mummy ko sms bhejo")
-- 🔒 **Crash-safe** — permission/network failures degrade to spoken errors, not crashes
-- 🛠️ **On-device crash reporter** — next launch shows the stack trace on screen (no adb/root)
-- 💾 **Persistent memory** — notes survive restarts
-- 🛰️ **Live system HUD** — clock, battery, network, CPU/RAM, location, weather
-- ⚙️ **Settings + Usage Stats** — voice, name, notes, streak, top apps/contacts
-- 🎨 **Full-screen HUD theme** — no grey ActionBar; status bar matches `#03080E`
-- 📷 **On-device vision** — OCR, object detection, face detection (ML Kit, no frames leave the device)
-- 🔐 **App lock by voice** — PIN-gated apps via Accessibility Service
-- 💻 **PC bridge** — same-Wi-Fi TCP commands on port 8765
-- 📰 **Product updates API** — Cloudflare Worker + KV (`jarvis-backend`) for a public updates feed + admin posts
-- 📲 **Telegram messages** — same pre-filled-chat pattern as WhatsApp
-- 🎙️ **Voice authentication** — optional on-device voiceprint match, checked once per session
-- 🧩 **Home screen widget** — one tap to start listening without opening the app
-- 🔔 **Lock-screen quick action** — "🎙 Listen" button on the notification, tappable without unlocking
-- 💬 **Feedback screen** — sends straight to the developer's `jarvis-site` backend
-- 🧭 **Smart App Navigator** — handles compound commands like "open Flipkart and search watches under 500"
-- 🤖 **Dual cloud brain** — Gemini or Groq (fast, free-tier Llama) as the online fallback
-- 🌊 **Liquid glass UI** — translucent frosted panels with specular top-edge highlights, app-wide
+Everything below is implemented in the app. Features are grouped by area.
 
 ---
 
-## 🧠 What Works Offline (No Internet Needed)
+## 🎙️ Voice activation & listening
 
-| Category | Example commands |
+- **Two wake-word engines**
+  - **OpenWakeWord** (primary, fully offline) — say **“Hey Jarvis”**.
+  - **Porcupine** (fallback, needs `PICOVOICE_ACCESS_KEY`) — say **“Jarvis”**.
+- **Siri-style wake activation** — a soft chime, the floating orb overlay, and the mic
+  opens in roughly 260 ms. No spoken “Yes sir” on wake; manual taps still get a spoken ack.
+- **Floating wake orb over other apps** — activation works without opening JARVIS.
+- **Wake-word safety**
+  - Ignores wake detections while JARVIS is speaking (no self-wake loop).
+  - Re-arms only after TTS has actually gone quiet.
+  - Stricter thresholds + debounce for fewer false triggers.
+- **Soft / quiet voice mode** — longer end-of-speech silence and multi-candidate
+  transcripts so whispers and low-volume speech aren't cut off.
+- **Bilingual understanding** — English and romanized Hindi / Hinglish word order.
+- **Manual listening** — tap the mic, use the notification action, the widget, or the
+  lock-screen quick action.
+- **Configurable** — wake toggle, background listening, continuous-STT fallback and
+  quiet hours are all in Settings.
+
+> Continuous background microphone owners are released while JARVIS replies, and wake
+> listening is disabled during quiet hours. Android may show a mic indicator while a
+> wake engine is armed.
+
+---
+
+## 🗣️ Voice output & personality
+
+- **Three-tier TTS chain**
+  1. **ElevenLabs** — cinematic human voice when online and the key is configured.
+  2. **Piper** — high-quality neural voice on-device.
+  3. **Android TTS** — universal offline fallback.
+- **Voice controls** — speed, pitch, voice type, cloud-voice preference, assistant
+  language, and a **brief speech** mode for short answers.
+- **State-aware delivery** — the HUD and orb reflect idle / listening / thinking /
+  executing / speaking / done / error.
+- **Spoken error handling** — permission and network failures become short spoken
+  messages instead of crashes.
+- **Personality** — greeting-aware small talk, jokes, facts, status lines and a
+  JARVIS-style tone (sir / ma'am based on the saved name).
+
+---
+
+## 🧠 AI brain (offline first, cloud optional)
+
+Pipeline: **Wake → STT → SpeechNormalizer → OfflineBrain → OnDevice NLU →
+Cloud LLM (if needed) → CommandExecutor → TTS**
+
+- **OfflineBrain** — a large deterministic rule engine covering apps, calls, SMS,
+  WhatsApp, Telegram, settings, media, alarms, reminders, memory, vision, screen,
+  notifications, security and small talk.
+- **On-device NLU** — local intent parsing for phrases the rules don't match exactly.
+- **Cloud fallback**
+  - **Gemini** (`GEMINI_API_KEY`) for general conversation.
+  - **Groq** (`GROQ_API_KEY`, OpenAI-compatible, fast free tier) as the alternate brain.
+  - **JarvisReplyRouter** decides between offline command, LLM reply and graceful
+    fallback.
+- **Honest offline mode** — if there is no validated internet connection, JARVIS says so
+  instead of hanging or failing silently.
+- **Conversation context** — recent turns are kept so follow-ups like “do that again”
+  and “what did we talk about” work.
+- **Persistent memory** — notes and remembered facts survive restarts.
+- **Smart App Navigator** — resolves compound requests such as
+  “open Flipkart and search watches under 500”.
+- **Multi-step / agent mode** — splits “do X and then Y” chains and executes each step.
+- **Risk confirmation gate** — destructive actions (uninstall, install, clear recents,
+  etc.) can require confirmation.
+
+---
+
+## 📱 Apps & device control
+
+| Capability | Example commands |
 |---|---|
-| **Apps** | "open camera", "open whatsapp", "camera kholo" |
-| **Calls** | "call mom", "priya ko call karo" |
-| **SMS** | "text john saying I'm on my way", "mummy ko sms bhejo" |
-| **WhatsApp** | "whatsapp pe Priya ko sms kro hello", "Priya ko whatsapp pe message bhejo ki aa raha hoon", "whatsapp mom saying I'm coming" |
-| **Telegram** | "telegram pe Priya ko sms kro hello", "Priya ko telegram pe message bhejo ki aa raha hoon" |
-| **Device settings** | "torch jalao", "wifi", "bluetooth", "airplane mode" |
-| **Volume / music** | "awaaz badhao", "mute", "gaana chalao/roko", "next song" |
-| **Alarm & timer** | "set alarm for 7:30", "5 minute ka timer laga do" |
-| **Time / date / battery** | "what time is it", "battery level" |
-| **Math** | "what is 45 plus 20" |
-| **Notes** | "remember to call the plumber", "what did you remember" |
-| **Small talk** | "good morning", "how are you", "help" |
-| **Vision** | "read this text", "what do you see", "how many faces" |
-| **Web search** | "search for nearest hospital" *(opens browser; needs network for results)* |
-| **App lock** | "set my pin to 1234", "lock whatsapp" |
-| **PC connect** | "connect to pc", "disconnect pc" |
-| **Weather** | "mausam kaisa hai" *(needs network + location)* |
-| **Routine** | "my routine", "meri routine" |
+| Open any installed app | “open camera”, “whatsapp kholo”, “open YouTube” |
+| Search / launch inside an app | “open Flipkart and search watches under 500” |
+| Close an app | “close WhatsApp”, “camera band karo” |
+| Clear recent apps | “clear recents”, “clear recent apps” |
+| Uninstall / install | “uninstall Instagram”, “install Spotify” |
+| Wi-Fi / Bluetooth / Airplane | “wifi on”, “bluetooth off”, “airplane mode” |
+| Torch / flashlight | “torch jalao”, “flashlight off” |
+| Volume | “volume up”, “awaaz kam”, “mute”, “max volume” |
+| Media control | “play music”, “pause song”, “next song”, “previous track” |
+| Alarms & timers | “set alarm for 7:30”, “5 minute ka timer laga do” |
+| Clock / stopwatch | “open clock”, “start stopwatch” |
+| Home / lock screen | “go home”, “lock my phone” |
+| Focus / DND | “focus mode on”, “dnd off”, “focus status” |
+| Find my phone | “find my phone”, “where is my phone” |
+| Open settings / camera | “open settings”, “open camera” |
 
-Anything not recognized offline is sent to **Gemini** only if the device has a *validated*
-internet connection. Otherwise Jarvis says so honestly instead of hanging or crashing.
+---
 
-### WhatsApp note
-Android apps cannot silently send WhatsApp messages without the official Business API.
-Jarvis opens WhatsApp (or `wa.me`) with the contact and message **already typed** — you
-tap **Send** once. Contact names are resolved from the phone book; 10-digit numbers are
-treated as India (`+91`) when building the `wa.me` link.
+## 📞 Calls, SMS & messaging
+
+- **Phone calls** — “call mom”, “priya ko call karo”, “dial 98765 43210”.
+- **App calls** — voice or video calls through WhatsApp and other apps.
+- **WhatsApp voice / video call** — “whatsapp call Priya”, “video call mummy on whatsapp”.
+- **SMS** — “text John saying I'm on my way”, “mummy ko sms bhejo”.
+- **WhatsApp messages** — opens the chat with the contact and the message **pre-filled**;
+  you tap Send once (Android does not allow silent sending).
+- **Telegram messages** — same pre-filled-chat flow.
+- **Contact resolution** — names are looked up in the phone book; 10-digit numbers are
+  treated as India (`+91`) when building `wa.me` links.
+- **Incoming-call announcements** — optional spoken notice for phone calls, WhatsApp
+  voice calls and WhatsApp video calls.
+- **Call history screen** — recent calls with quick call-back actions.
+- **Search your messages** — “search SMS for OTP”, “messages from Priya”.
+
+> WhatsApp / Telegram are **draft-only** by design. JARVIS never silently sends a
+> message on your behalf.
+
+---
+
+## 👁️ Vision & camera (ML Kit, on-device)
+
+- **Text recognition (OCR)** — “read this text”, “scan text”.
+- **Object detection** — “what do you see”, “what's in front of me”.
+- **Face detection & counting** — “how many faces”.
+- **Image labeling** — identifies the scene and common objects.
+- **Barcode / QR scanning** — reads product and QR codes.
+- **Full scene analysis** — combines labels, objects, faces, barcodes and visible text.
+- **Face identity**
+  - Enroll a face by voice: “remember this face as Priya”.
+  - Identify people: “who is this”, “identify face”, “chehra pehchano”.
+  - On-device face gallery with cosine-similarity matching.
+- **Presence watch** — camera mode that detects when someone enters the frame.
+- **Privacy** — frames are processed on-device (ML Kit); images are not uploaded.
+
+---
+
+## 🖥️ Screen intelligence (Accessibility Service)
+
+- **Read the screen aloud** — “read my screen”, “screen padho”.
+- **Summarize the screen** — “analyze my screen”, “what's on my screen”.
+- **Screenshot** — “take a screenshot”, then analyze or share it.
+- **Screen actions** — tap / navigate based on visible screen content.
+- **Share screen text** — “share this”.
+- **Save a number from the screen** — “save this number”.
+- **Email an address from the screen** — “email this address”.
+- **Open a link from the screen** — “open this link”.
+- **Clipboard** — “read clipboard”, “open clipboard link”.
+- **File finder** — locate and read a named file on storage.
+- **Text rewriting** — “rewrite this”, “make it formal”, “make it shorter”.
+
+> Accessibility is optional. Screen features degrade gracefully with a spoken
+> instruction if the service is not enabled.
+
+---
+
+## 🔔 Notifications, contacts & personal context
+
+- **Notification summary** — “what did I miss”, “notification summary”.
+- **Per-app summaries** — WhatsApp, Telegram, Gmail / email.
+- **Notification access** is used only for summaries and call announcements; it does
+  not read passwords or upload notification content.
+- **Search SMS**, **search photos**, and **search mail** by keyword.
+- **Contacts** — used only to resolve names for calls and messages.
+- **Now playing** — “what's playing”.
+- **Next calendar event** — “what's my next meeting”.
+
+---
+
+## 📅 Productivity & daily life
+
+- **Reminders** — “remind me in 20 minutes to stretch”; fires through a broadcast
+  receiver with a notification.
+- **Calendar** — read upcoming events, create events by voice, and get lead-time alerts.
+- **Morning briefing** — greeting, time, battery, network, calendar, weather, memory
+  and security in one spoken report.
+- **Evening debrief** — a short end-of-day summary with battery and day highlights.
+- **Focus mode / DND** — enable, disable and query Do Not Disturb.
+- **User macros** — save custom trigger → multi-step action chains; JARVIS runs the
+  whole macro on the trigger phrase.
+- **News headlines** — top headlines read aloud (needs network).
+- **Weather** — live conditions on the HUD and by voice (`OPENWEATHER_API_KEY`).
+- **Notes / memory** — “remember to call the plumber”, “what did you remember”,
+  “forget that”, “forget everything”.
+- **Routine & habits** — “my routine”, “my habits”, “daily summary”.
+- **Auto-learn** — learns frequent apps, contacts and alarm times to make suggestions.
+- **Smart suggestions** — contextual prompts for morning, work hours, evening and night.
+- **Proactive alerts** — low-battery warnings and upcoming-calendar nudges.
+- **Quiet hours** — suppresses proactive speech between configurable hours.
+- **Feedback screen** — sends feedback to the developer's backend.
+
+---
+
+## 🔐 Security & privacy
+
+- **App lock** — PIN-, password- or pattern-gated apps via the Accessibility Service.
+- **Voice unlock** — “unlock WhatsApp”, “unlock my phone”.
+- **Set / change app PIN** — “set my pin to 1234”, with clear-PIN support.
+- **Voice authentication** — optional on-device voiceprint enrollment, checked once per
+  session; can be reset from Settings.
+- **Password vault** — AES-encrypted local vault with a master PIN, add / list / delete
+  entries, and a dedicated vault screen.
+- **Security report** — graded on-device posture check covering device lock, ADB,
+  network, VPN, voice auth, notification access, accessibility services, dangerous
+  permissions and screen timeout.
+- **Lock-screen quick action** — a “🎙 Listen” action on the notification, usable
+  without unlocking.
+- **Crash reporter** — the next launch shows the last stack trace on screen (no adb/root
+  needed), so bugs can be reported from the device.
+- **Local-first storage** — notes, macros, vault and settings live in app-private
+  `SharedPreferences` / encrypted storage.
+
+---
+
+## 💻 PC bridge
+
+- **Same-Wi-Fi TCP bridge** on port **8765**.
+- Voice commands: “connect to pc”, “disconnect pc”.
+- Designed for same-LAN use only — **never expose it to the public internet**.
+
+---
+
+## 📊 HUD, stats & diagnostics
+
+- **Live system HUD** — clock, battery, network, CPU / RAM, location and weather.
+- **System Core screen** — deep device status and subsystem overview.
+- **Usage stats** — streak, top apps, top contacts, interaction counts.
+- **On-device crash diagnostics** — readable stack trace after a crash.
+- **Performance monitor** — periodic CPU / memory sampling for the HUD.
+
+---
+
+## 🎨 Interface & accessibility
+
+- **Siri-style assistant surface** — a living gradient orb with idle breathing,
+  listening ripples, thinking orbit dots and speaking waveform.
+- **State-aware aurora background** — colours shift with idle / listening / thinking /
+  speaking.
+- **One-tap Modules sheet** — every feature (Briefing, System, Chat, Vision, Security,
+  Stats, Clock, Vault, Calls, Settings) in a single bottom sheet, with back-button
+  dismissal.
+- **Quick action row** — Chat, Briefing, Vision and More on the home screen.
+- **Unified palette** — `#05060B` backdrop, `#38D6FF` cyan accent, `#F2FBFF` foreground.
+- **Frosted glass language** — translucent cards, specular top edges, pill status chips.
+- **Sans-serif typography** — light / medium weights, compact shared headers across every
+  screen.
+- **Accessibility**
+  - 48 dp touch targets.
+  - Content descriptions, roles and click labels.
+  - 120 ms press-scale feedback.
+  - Improved secondary-text contrast.
+  - **Reduced-motion support** — respects system animation scale; fades and looping
+    animations are skipped when animations are disabled.
+- **Full-screen HUD theme** — no grey ActionBar; status bar matches the backdrop.
+- **Landscape / compact height** — orb resizes and secondary context hides on short
+  screens.
+
+---
+
+## 🧩 Widgets & quick actions
+
+- **Home-screen widget** — one tap to start listening without opening the app; shows
+  battery state.
+- **Notification “Listen” action** — start a command from the shade.
+- **Lock-screen listen action** — usable without unlocking.
+- **Widget action receiver** — handles `ACTION_START_LISTENING`.
+
+---
+
+## ⚙️ Settings (all in one screen)
+
+- Wake word on/off, floating overlay permission helper, background listening.
+- Voice speed slider, voice type, cloud voice preference, assistant language.
+- Your name (used for greetings and sir / ma'am).
+- Remembered note viewer + clear.
+- Voice authentication: enroll, toggle, reset.
+- Jarvis app lock: set password, set pattern path, set/change/clear app PIN, lock-screen
+  settings.
+- Usage Stats and Send Feedback shortcuts.
+- Quiet hours, proactive alerts, announcement toggles, brief speech and system mode via
+  `SettingsManager` (some exposed in dedicated screens).
+
+---
+
+## 📰 Product updates
+
+- **`jarvis-backend`** is a Cloudflare Worker with:
+  - `GET /updates` — public updates feed.
+  - `POST /updates` — admin post (requires `x-admin-token`).
+  - `DELETE /updates` — admin delete by index.
+  - `POST /command` — rate-limited Gemini proxy (50 requests / device / day).
+- KV-backed storage, CORS-enabled, latest 30 updates retained.
 
 ---
 
 ## 🏗️ Architecture
 
 ```
-Voice (SpeechToText, soft-voice tuned)  OR  Text chat (ChatActivity → submitText)
+Voice (SpeechToText)  OR  Text chat (ChatActivity → submitText)
         |
         v
 AssistantForegroundService
         |
-        +-> OfflineBrain.handle(speech)     <- FIRST, zero network
+        +-> OfflineBrain.handle(speech)          <- FIRST, zero network
         |        |
-        |        +- matched  -> CommandExecutor (apps, call, SMS, WhatsApp, …)
-        |        +- no match -> null
+        |        +- matched  -> CommandExecutor  (apps, calls, SMS, WhatsApp, …)
+        |        +- no match -> OnDeviceNlu
         |
-        +-> if null AND NetworkStatusManager.isOnline():
-                 GeminiClient.getCommand(speech) -> CommandExecutor
+        +-> if still unresolved AND NetworkStatusManager.isOnline():
+                 JarvisLlmClient / GeminiClient -> CommandExecutor
              else:
                  honest offline message
         |
         v
-TextToSpeechHelper.speak(reply)
+TextToSpeechHelper  (ElevenLabs → Piper → Android TTS)
         |
         v
 MainActivity / ChatActivity (AssistantListener) updates HUD + bubbles
@@ -102,55 +333,67 @@ MainActivity / ChatActivity (AssistantListener) updates HUD + bubbles
 
 Optional cloud pieces:
 
-- **Gemini** — conversational / unrecognized commands  
-- **OpenWeather** — live weather on HUD + voice  
-- **jarvis-backend** (Cloudflare Worker) — rate-limited `/command` proxy + `/updates` feed  
+- **Gemini** — conversational / unrecognized commands.
+- **Groq** — alternate fast cloud brain.
+- **OpenWeather** — live weather on the HUD and by voice.
+- **ElevenLabs** — cinematic cloud voice.
+- **jarvis-backend** — rate-limited `/command` proxy and `/updates` feed.
 
 ---
 
-## 📂 Project Structure
+## 📂 Project structure
 
 ```
 JarvisAI/
 ├── app/src/main/java/com/jarvis/assistant/
-│   ├── MainActivity.kt
-│   ├── chat/ChatActivity.kt              # Text chat
-│   ├── brain/OfflineBrain.kt             # Offline commands (incl. WhatsApp phrases)
-│   ├── service/AssistantForegroundService.kt  # submitText + processSpeech
-│   ├── ai/GeminiClient.kt
-│   ├── executor/CommandExecutor.kt       # whatsappMessage → wa.me / WhatsApp intent
-│   ├── voice/
-│   │   ├── SpeechToText.kt               # Soft-voice silence + multi-result STT
-│   │   └── TextToSpeechHelper.kt
-│   ├── ui/                               # ArcReactorView, Waveform, HudOverlay, Typewriter
-│   ├── settings/                         # SettingsActivity, StatsActivity
-│   ├── vision/                           # CameraX + ML Kit
-│   ├── security/                         # App lock + PIN
+│   ├── MainActivity.kt                     # HUD host + service binding
+│   ├── chat/ChatActivity.kt                # Text chat
+│   ├── brain/OfflineBrain.kt               # Offline rule engine
+│   ├── ai/                                 # Gemini, Groq, NLU, reply router
+│   ├── service/AssistantForegroundService.kt
+│   ├── executor/                           # CommandExecutor, multi-step, risk gate
+│   ├── voice/                              # STT, TTS, wake engines, voice auth
+│   ├── vision/                             # CameraX + ML Kit + face identity
+│   ├── security/                           # App lock, vault, lock screen
+│   ├── notifications/                      # Notification listener + call bridge
 │   ├── network/PcBridgeServer.kt
-│   └── accessibility/JarvisAccessibilityService.kt
-├── jarvis-backend/                       # Cloudflare Worker (Gemini proxy + updates KV)
-├── docs/                                 # Optional static landing page
-├── .github/workflows/build.yml           # assembleDebug + public "latest" release APK
+│   ├── accessibility/JarvisAccessibilityService.kt
+│   ├── ui/compose/                         # Siri HUD, Modules sheet, screens
+│   ├── ui/                                 # Siri wake overlay, HUD views
+│   ├── settings/                           # Settings, Stats, Feedback
+│   ├── util/                               # Reminders, macros, briefing, news, …
+│   └── widget/                             # Home-screen widget
+├── jarvis-backend/                         # Cloudflare Worker + KV
+├── docs/                                   # Static landing page + design notes
+├── .github/workflows/build.yml             # assembleDebug + public release APK
 ├── README.md
 └── CHANGES.md
 ```
 
 ---
 
-## 🚀 Setup & Build
+## 🚀 Setup & build
 
 ### Prerequisites
-- JDK 17 + Android SDK (or Android Studio)
-- Free [Gemini API key](https://ai.google.dev/) (cloud fallback only)
-- Optional [OpenWeatherMap](https://openweathermap.org/api) key for weather
+- JDK 17+ and the Android SDK (or Android Studio)
+- Optional [Gemini API key](https://ai.google.dev/)
+- Optional [Groq API key](https://console.groq.com/)
+- Optional [OpenWeatherMap](https://openweathermap.org/api) key
+- Optional `PICOVOICE_ACCESS_KEY` for Porcupine
+- Optional `ELEVENLABS_API_KEY` for cloud voice
 
 ### Clone & keys
 ```bash
 git clone https://github.com/naveen-anon/JarvisAI.git
 cd JarvisAI
-export GEMINI_API_KEY="your_gemini_key_here"
-export OPENWEATHER_API_KEY="your_openweather_key_here"   # optional
+export GEMINI_API_KEY="your_gemini_key"
+export GROQ_API_KEY="your_groq_key"                 # optional
+export OPENWEATHER_API_KEY="your_weather_key"       # optional
+export PICOVOICE_ACCESS_KEY="your_picovoice_key"    # optional
+export ELEVENLABS_API_KEY="your_elevenlabs_key"     # optional
 ```
+
+Keys are injected at build time through `BuildConfig`.
 
 ### Local debug APK
 ```bash
@@ -162,11 +405,11 @@ adb install app/build/outputs/apk/debug/app-debug.apk
 ### GitHub Actions
 On every push to `main`, `.github/workflows/build.yml`:
 
-1. Runs `./gradlew assembleDebug` with repo secrets  
-2. Uploads the APK as a workflow artifact  
-3. Publishes a **public** prerelease tag `latest` with `app-debug.apk`  
+1. Runs `./gradlew assembleDebug` with repo secrets.
+2. Uploads the APK as a workflow artifact.
+3. Publishes a **public** prerelease tag `latest` with `app-debug.apk`.
 
-Share this URL in groups/channels (no GitHub login required to download):
+Share this URL (no GitHub login required):
 
 ```text
 https://github.com/naveen-anon/JarvisAI/releases/latest/download/app-debug.apk
@@ -174,46 +417,96 @@ https://github.com/naveen-anon/JarvisAI/releases/latest/download/app-debug.apk
 
 ---
 
-## 🔑 Required Permissions
+## 🔑 Required permissions
 
 | Permission | Why |
 |---|---|
-| `RECORD_AUDIO` | Voice input |
-| `CALL_PHONE` | "Call [contact]" |
-| `SEND_SMS` | System SMS |
-| `READ_CONTACTS` | Resolve names for call / SMS / WhatsApp |
-| `ACCESS_FINE/COARSE_LOCATION` | Weather |
-| `CAMERA` | Vision / OCR |
+| `RECORD_AUDIO` | Voice input and wake word |
+| `CALL_PHONE` | “Call [contact]” |
+| `SEND_SMS` / `READ_SMS` | System SMS + SMS search |
+| `READ_CONTACTS` | Resolve names for calls / SMS / WhatsApp |
+| `ACCESS_FINE/COARSE_LOCATION` | Weather and location commands |
+| `CAMERA` | Vision / OCR / barcode / face identity |
+| `READ_MEDIA_IMAGES` | Photo search |
+| `READ_CALENDAR` | Calendar briefing, events and alerts |
 | `ACCESS_WIFI_STATE` / `ACCESS_NETWORK_STATE` | HUD signal + online check |
 | `MODIFY_AUDIO_SETTINGS` | Volume commands |
-| `POST_NOTIFICATIONS` | Foreground service + daily summary |
+| `POST_NOTIFICATIONS` | Foreground service + alerts |
 | `FOREGROUND_SERVICE` / `_MICROPHONE` | Background assistant |
+| `SYSTEM_ALERT_WINDOW` | Floating wake orb |
+| `SCHEDULE_EXACT_ALARM` | Reminders and alarms |
+| `WAKE_LOCK` / `VIBRATE` | Reliable alerts |
+| `QUERY_ALL_PACKAGES` | Find and launch installed apps |
 
-Accessibility Service (app lock / screen features): enable manually under  
-**Settings → Accessibility → Jarvis**.
+Optional services enabled manually:
 
----
-
-## 🛡️ Safety & Reliability
-
-- Network and permission failures are caught; the service speaks an error instead of crashing.
-- Notes live in `SharedPreferences` and survive process death.
-- WhatsApp is draft-only (user confirms Send).
-- PC bridge is **same-LAN only** — do not port-forward it to the public internet.
-- `jarvis-backend` rate-limits Gemini proxy usage per device per day via KV.
-
-See **CHANGES.md** for the full history of bugs fixed and features added.
+- **Accessibility** — app lock and screen intelligence
+  (**Settings → Accessibility → Jarvis**).
+- **Notification access** — summaries and call announcements.
+- **Overlay permission** — floating wake orb.
 
 ---
 
-## 🧩 Tech Stack
+## 🗣️ Command cheat sheet
 
-- Kotlin, Android SDK 34, Coroutines  
-- SpeechRecognizer + TextToSpeech  
-- CameraX + ML Kit (text / object / face)  
-- Gemini API, OpenWeatherMap (optional)  
-- Cloudflare Workers + KV (`jarvis-backend`)  
-- GitHub Actions CI + public release APK  
+| Area | Say |
+|---|---|
+| Wake | “Hey Jarvis”, “Jarvis” |
+| Apps | “open camera”, “whatsapp kholo”, “close Instagram” |
+| Calls | “call mom”, “priya ko call karo”, “whatsapp call Priya” |
+| Messages | “text John saying I'm late”, “mummy ko sms bhejo” |
+| WhatsApp | “whatsapp pe Priya ko message bhejo ki aa raha hoon” |
+| Telegram | “telegram pe Priya ko sms kro hello” |
+| Device | “torch jalao”, “wifi off”, “volume up”, “mute” |
+| Music | “play music”, “next song”, “pause song” |
+| Time | “what time is it”, “what's the date”, “battery level” |
+| Alarms | “set alarm for 7:30”, “5 minute ka timer laga do” |
+| Reminders | “remind me in 20 minutes to stretch” |
+| Notes | “remember to call the plumber”, “what did you remember” |
+| Vision | “read this text”, “what do you see”, “how many faces” |
+| Identity | “who is this”, “remember this face as Priya” |
+| Screen | “read my screen”, “analyze my screen”, “take a screenshot” |
+| Screen actions | “share this”, “save this number”, “open this link” |
+| Notifications | “what did I miss”, “whatsapp notifications” |
+| Search | “search SMS for OTP”, “find photos of dogs”, “search mail for invoice” |
+| Calendar | “what's my next meeting”, “schedule meeting tomorrow at 4” |
+| Briefing | “brief me”, “morning briefing”, “status report” |
+| Focus | “focus mode on”, “dnd off” |
+| Productivity | “rewrite this”, “what's playing”, “my routine” |
+| Security | “set my pin to 1234”, “lock whatsapp”, “unlock my phone” |
+| PC | “connect to pc”, “disconnect pc” |
+| Small talk | “good morning”, “how are you”, “tell me a joke”, “help” |
+
+Anything not recognized offline is sent to the cloud **only** when the device has a
+validated internet connection.
+
+---
+
+## 🛡️ Safety & reliability
+
+- Network and permission failures are caught; JARVIS speaks an error instead of crashing.
+- Notes, macros, settings and the vault persist across process death.
+- WhatsApp and Telegram are draft-only (you confirm Send).
+- The PC bridge is **same-LAN only** — do not port-forward it.
+- `jarvis-backend` rate-limits cloud proxy usage per device per day via KV.
+- Destructive commands pass through a risk-confirmation gate.
+- The accessibility service is optional and does not read passwords or send data
+  off-device.
+- Vision frames are processed on-device with ML Kit.
+
+---
+
+## 🧰 Tech stack
+
+- Kotlin, Android SDK 34 (min 26), Coroutines, Jetpack Compose.
+- SpeechRecognizer + TextToSpeech.
+- OpenWakeWord + Picovoice Porcupine.
+- Piper + ElevenLabs TTS.
+- CameraX + ML Kit (text / object / face / labeling / barcode).
+- Gemini API + Groq (OpenAI-compatible).
+- OpenWeatherMap (optional).
+- Cloudflare Workers + KV (`jarvis-backend`).
+- GitHub Actions CI + public release APK.
 
 ---
 
@@ -226,7 +519,7 @@ MIT — fork, modify, and build on it.
 ## 🙋 Contributing
 
 New offline phrases belong in `OfflineBrain.kt`. Device side-effects belong in
-`CommandExecutor.kt`. Pull requests welcome.
+`CommandExecutor.kt`. Pull requests welcome. See **CHANGES.md** for the full history.
 
 ---
 

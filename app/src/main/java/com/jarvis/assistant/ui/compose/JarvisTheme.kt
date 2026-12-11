@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -89,7 +90,7 @@ fun GlassButton(
                 else glassBrush()
             )
             .border(1.dp, Color.White.copy(alpha = if (filled) 0.18f else 0.14f), shape)
-            .clickable(onClick = onClick)
+            .clickable(role = Role.Button, onClickLabel = text, onClick = onClick)
             .padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center
     ) {

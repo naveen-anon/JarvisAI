@@ -70,11 +70,19 @@ class AssistantForegroundService : Service() {
         }
     }
 
+    private val callAnnouncementListener = object : com.jarvis.assistant.notifications.CallAnnouncementBridge.Listener {
+        override fun onIncomingCall(message: String) {
+            mainHandler.post { announceIncomingCall(message) }
+        }
+    }
+
     var listener: AssistantListener? = null
     private var lastListenCycleMs = 0L
     @Volatile private var listenCycleRunning = false
     @Volatile private var wakeArming = false
     private var resumeWakeRunnable: Runnable? = null
+    @Volatile private var lastCallAnnounceMs = 0L
+    @Volatile private var lastCallAnnounceMsg: String? = null
 
     interface AssistantListener {
         fun onStateChanged(state: BrainState)
@@ -109,7 +117,9 @@ class AssistantForegroundService : Service() {
         android.util.Log.i("JarvisService", "Clap wake skipped (no background mic)")
         try { clapDetector.stop() } catch (_: Exception) {}
         tts = TextToSpeechHelper(this)
-        callAnnouncer = com.jarvis.assistant.util.IncomingCallAnnouncer(this) { tts }
+        callAnnouncer = com.jarvis.assistant.util.IncomingCallAnnouncer(this) { msg ->
+            mainHandler.post { announceIncomingCall(msg) }
+        }
         try { callAnnouncer?.start() } catch (_: Exception) {}
         executor = CommandExecutor(this)
         gemini = GeminiClient(BuildConfig.GEMINI_API_KEY)
@@ -132,6 +142,7 @@ class AssistantForegroundService : Service() {
         }
         proactive?.start()
         mainHandler.postDelayed(proactiveTick, 60_000L)
+        try { com.jarvis.assistant.notifications.CallAnnouncementBridge.addListener(callAnnouncementListener) } catch (_: Exception) {}
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -851,6 +862,37 @@ class AssistantForegroundService : Service() {
         return "It's ${weather.tempCelsius}°C and ${weather.condition} in ${location.cityName}."
     }
 
+    /**
+     * Speaks incoming call/VoIP announcements (phone/WhatsApp) without opening command STT.
+     * Mic is kept off; wake word is re-armed after speech.
+     */
+    private fun announceIncomingCall(message: String) {
+        val now = System.currentTimeMillis()
+        if (message == lastCallAnnounceMsg && now - lastCallAnnounceMs < 5000L) return
+        if (now - lastCallAnnounceMs < 1500L) return
+        lastCallAnnounceMs = now
+        lastCallAnnounceMsg = message
+
+        try { updateNotification(message) } catch (_: Exception) {}
+        // Do not interrupt an active command capture.
+        if (listenCycleRunning) {
+            android.util.Log.i("JarvisService", "Call announce deferred (listening): $message")
+            return
+        }
+
+        try { com.jarvis.assistant.util.CallHistoryStore(this).record(message) } catch (_: Exception) {}
+        cancelPendingWakeResume()
+        forceReleaseCommandMic()
+        try { com.jarvis.assistant.ui.HudController.speaking() } catch (_: Exception) {}
+        listener?.onStateChanged(BrainState.SPEAKING)
+        listener?.onResponse(message, false)
+        try {
+            tts.speak(message)
+        } catch (_: Exception) {}
+        listener?.onStateChanged(BrainState.IDLE)
+        resumeWakeSoon(900L)
+    }
+
     private fun updateNotification(text: String) {
         try {
             val nm = getSystemService(android.content.Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
@@ -939,6 +981,7 @@ class AssistantForegroundService : Service() {
         try { com.jarvis.assistant.ui.SiriWakeOverlay.hide() } catch (_: Exception) {}
         try { openWake?.stop() } catch (_: Exception) {}
         try { callAnnouncer?.stop() } catch (_: Exception) {}
+        try { com.jarvis.assistant.notifications.CallAnnouncementBridge.removeListener(callAnnouncementListener) } catch (_: Exception) {}
         mainHandler.removeCallbacksAndMessages(null)
         proactive?.stop()
         proactive = null
