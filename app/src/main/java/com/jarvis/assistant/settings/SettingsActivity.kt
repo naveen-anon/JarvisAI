@@ -25,7 +25,13 @@ import androidx.core.content.ContextCompat
 import com.jarvis.assistant.R
 import com.jarvis.assistant.util.PersistentMemory
 import com.jarvis.assistant.util.SettingsManager
+import com.jarvis.assistant.voice.ElevenLabsTtsClient
 import com.jarvis.assistant.voice.TextToSpeechHelper
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 class SettingsActivity : AppCompatActivity() {
 
@@ -39,6 +45,7 @@ class SettingsActivity : AppCompatActivity() {
     private var wakeStatusView: TextView? = null
     private var batteryButton: Button? = null
     private val voiceChipRefs = mutableMapOf<String, LinearLayout>()
+    private val uiScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     private var phonePermissionsText: TextView? = null
     private val phonePermissionLauncher = registerForActivityResult(
@@ -475,6 +482,125 @@ class SettingsActivity : AppCompatActivity() {
         })
 
         root.addView(sectionCard {
+            addView(sectionTitle("ElevenLabs Male Voice", R.drawable.ic_mic))
+            val elevenConfigured = tts.elevenLabs.isConfigured
+            val activeVoiceText = bodyText(elevenVoiceSummaryText())
+            addView(activeVoiceText)
+
+            lateinit var cloudToggleBtn: Button
+            fun cloudLabel() = "ELEVENLABS CLOUD VOICE: " + if (settings.getPreferCloudVoice()) "ON" else "OFF"
+            cloudToggleBtn = hudButton(cloudLabel(), filled = settings.getPreferCloudVoice()) {
+                val next = !settings.getPreferCloudVoice()
+                settings.setPreferCloudVoice(next)
+                cloudToggleBtn.text = cloudLabel()
+                activeVoiceText.text = elevenVoiceSummaryText()
+                toast(if (next) "ElevenLabs male cloud voice enabled." else "Using offline male TTS.")
+            }
+            addView(cloudToggleBtn)
+
+            val voiceListContainer = LinearLayout(this@SettingsActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                val lp = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+                lp.topMargin = 16
+                layoutParams = lp
+            }
+            addView(voiceListContainer)
+
+            fun renderMaleVoices(voices: List<ElevenLabsTtsClient.ElevenVoice>) {
+                voiceListContainer.removeAllViews()
+                val activeId = tts.elevenLabs.getActiveVoiceId()
+                voices.forEach { voice ->
+                    val selected = voice.id == activeId
+                    val row = LinearLayout(this@SettingsActivity).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        isClickable = true
+                        isFocusable = true
+                        setPadding(24, 20, 24, 20)
+                        background = GradientDrawable().apply {
+                            cornerRadius = 20f
+                            setColor(if (selected) Color.parseColor("#2E38D6FF") else Color.parseColor("#10FFFFFF"))
+                            setStroke(2, if (selected) cyan else Color.parseColor("#33FFFFFF"))
+                        }
+                        val lp = LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT,
+                            LinearLayout.LayoutParams.WRAP_CONTENT
+                        )
+                        lp.bottomMargin = 10
+                        layoutParams = lp
+
+                        addView(LinearLayout(this@SettingsActivity).apply {
+                            orientation = LinearLayout.VERTICAL
+                            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                            addView(TextView(this@SettingsActivity).apply {
+                                text = voice.name
+                                setTextColor(if (selected) cyan else hudText)
+                                textSize = 14f
+                                typeface = if (selected) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+                            })
+                            if (voice.description.isNotEmpty()) {
+                                addView(TextView(this@SettingsActivity).apply {
+                                    text = voice.description
+                                    setTextColor(hudTextDim)
+                                    textSize = 11.5f
+                                })
+                            }
+                        })
+
+                        addView(TextView(this@SettingsActivity).apply {
+                            text = if (selected) "ACTIVE ✓" else "SELECT"
+                            setTextColor(if (selected) cyan else hudTextDim)
+                            textSize = 11.5f
+                            typeface = Typeface.DEFAULT_BOLD
+                        })
+
+                        setOnClickListener {
+                            settings.setVoiceType("male")
+                            settings.setElevenVoiceId(voice.id)
+                            activeVoiceText.text = elevenVoiceSummaryText()
+                            renderMaleVoices(voices)
+                            toast("Male voice set to ${voice.name}")
+                            tts.speak("Voice updated to ${voice.name}, sir.")
+                        }
+                    }
+                    voiceListContainer.addView(row)
+                }
+            }
+
+            renderMaleVoices(ElevenLabsTtsClient.PRESET_MALE_VOICES)
+
+            if (elevenConfigured) {
+                lateinit var loadBtn: Button
+                loadBtn = hudButton("LOAD MY ELEVENLABS MALE VOICES") {
+                    loadBtn.isEnabled = false
+                    loadBtn.text = "LOADING MALE VOICES…"
+                    uiScope.launch {
+                        val fetched = tts.elevenLabs.fetchAccountMaleVoices(forceRefresh = true)
+                        loadBtn.isEnabled = true
+                        loadBtn.text = "REFRESH ELEVENLABS MALE VOICES"
+                        if (fetched.isEmpty()) {
+                            toast("Could not load account voices — showing built-in male presets.")
+                        } else {
+                            val merged = (fetched + ElevenLabsTtsClient.PRESET_MALE_VOICES)
+                                .distinctBy { it.id }
+                            renderMaleVoices(merged)
+                            activeVoiceText.text = elevenVoiceSummaryText()
+                            toast("Loaded ${fetched.size} male voices from your ElevenLabs account.")
+                        }
+                    }
+                }
+                addView(loadBtn)
+            }
+
+            addView(hudButton("TEST MALE VOICE", filled = true) {
+                tts.speak("At your service, sir. All systems are online.")
+            })
+        })
+
+        root.addView(sectionCard {
             addView(sectionTitle("Your Name"))
             val nameInput = hudEditText(settings.getUserName())
             addView(nameInput)
@@ -622,7 +748,17 @@ class SettingsActivity : AppCompatActivity() {
         phonePermissionsText?.text = phonePermissionSummary()
     }
 
+    private fun elevenVoiceSummaryText(): String {
+        val keyStatus = if (tts.elevenLabs.isConfigured) {
+            "ElevenLabs API key: Active"
+        } else {
+            "ElevenLabs API key: Not set in build (using offline male TTS)"
+        }
+        return "$keyStatus\nActive male voice: ${tts.elevenLabs.getActiveVoiceLabel()}"
+    }
+
     override fun onDestroy() {
+        uiScope.cancel()
         tts.shutdown()
         super.onDestroy()
     }

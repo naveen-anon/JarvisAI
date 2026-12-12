@@ -28,6 +28,8 @@ class TextToSpeechHelper(context: Context) {
     private val piper = PiperTtsEngine(app)
     private val eleven = ElevenLabsTtsClient(app)
 
+    val elevenLabs: ElevenLabsTtsClient get() = eleven
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     private var androidTts: TextToSpeech? = null
@@ -179,8 +181,15 @@ class TextToSpeechHelper(context: Context) {
 
             var appliedHindi = false
             if (wantsHindi) {
-                val hindi = voices?.firstOrNull {
-                    it.locale.language == "hi" && !it.isNetworkConnectionRequired
+                val hindi = pickMaleVoice(
+                    voices = voices,
+                    language = "hi",
+                    preferredCountry = "IN",
+                    maleTokens = HINDI_MALE_TOKENS
+                ) ?: voices?.firstOrNull {
+                    it.locale.language == "hi" && !isLikelyFemaleVoice(it) && !it.isNetworkConnectionRequired
+                } ?: voices?.firstOrNull {
+                    it.locale.language == "hi" && !isLikelyFemaleVoice(it)
                 } ?: voices?.firstOrNull { it.locale.language == "hi" }
                 if (hindi != null) {
                     tts.voice = hindi
@@ -194,19 +203,19 @@ class TextToSpeechHelper(context: Context) {
             }
 
             if (!appliedHindi) {
-                // Default JARVIS voice: UK English, prefer a male-ish system voice.
+                // Default JARVIS voice: UK English, strictly prefer male system voice.
                 tts.language = Locale.UK
-                if (voices != null) {
-                    val male = voices.firstOrNull { v ->
-                        val n = v.name.lowercase()
-                        (n.contains("male") || n.contains("gb") || n.contains("uk") || n.contains("en-gb")) &&
-                            !n.contains("female") &&
-                            v.locale.language == "en"
-                    } ?: voices.firstOrNull {
-                        it.locale.language == "en" && !it.name.lowercase().contains("female")
-                    }
-                    if (male != null) tts.voice = male
+                val male = pickMaleVoice(
+                    voices = voices,
+                    language = "en",
+                    preferredCountry = "GB",
+                    maleTokens = ENGLISH_MALE_TOKENS
+                ) ?: voices?.firstOrNull {
+                    it.locale.language == "en" && !isLikelyFemaleVoice(it) && !it.isNetworkConnectionRequired
+                } ?: voices?.firstOrNull {
+                    it.locale.language == "en" && !isLikelyFemaleVoice(it)
                 }
+                if (male != null) tts.voice = male
             }
             val speed = settings.getVoiceSpeed().coerceIn(0.7f, 1.4f)
             val pitch = settings.getVoicePitch().coerceIn(0.8f, 1.2f)
@@ -214,6 +223,44 @@ class TextToSpeechHelper(context: Context) {
             tts.setPitch(pitch)
         } catch (e: Exception) {
             Log.w(TAG, "configureAndroidVoice: ${e.message}")
+        }
+    }
+
+    private fun isLikelyFemaleVoice(voice: android.speech.tts.Voice): Boolean {
+        val n = voice.name.lowercase(Locale.ROOT)
+        val features = try {
+            voice.features?.joinToString(" ")?.lowercase(Locale.ROOT).orEmpty()
+        } catch (_: Exception) {
+            ""
+        }
+        if (n.contains("female") || features.contains("female")) return true
+        return FEMALE_VOICE_TOKENS.any { token -> n.contains(token) }
+    }
+
+    private fun pickMaleVoice(
+        voices: Set<android.speech.tts.Voice>?,
+        language: String,
+        preferredCountry: String,
+        maleTokens: List<String>
+    ): android.speech.tts.Voice? {
+        if (voices.isNullOrEmpty()) return null
+        val candidates = voices.filter {
+            it.locale.language.equals(language, ignoreCase = true) && !isLikelyFemaleVoice(it)
+        }
+        if (candidates.isEmpty()) return null
+        return candidates.maxByOrNull { v ->
+            val n = v.name.lowercase(Locale.ROOT)
+            val features = try {
+                v.features?.joinToString(" ")?.lowercase(Locale.ROOT).orEmpty()
+            } catch (_: Exception) {
+                ""
+            }
+            var score = 0
+            if (!v.isNetworkConnectionRequired) score += 20
+            if (v.locale.country.equals(preferredCountry, ignoreCase = true)) score += 15
+            if (n.contains("male") || features.contains("male")) score += 30
+            if (maleTokens.any { n.contains(it) }) score += 40
+            score
         }
     }
 
@@ -250,5 +297,8 @@ class TextToSpeechHelper(context: Context) {
 
     companion object {
         private const val TAG = "JarvisTTS"
+        private val ENGLISH_MALE_TOKENS = listOf("-gbb-", "-gbd-", "-rjs-", "-end-", "-ene-", "-iom-", "-iol-", "-tpd-", "-aub-", "-aud-")
+        private val HINDI_MALE_TOKENS = listOf("-hid-", "-hie-")
+        private val FEMALE_VOICE_TOKENS = listOf("-gba-", "-gbc-", "-fis-", "-hia-", "-hic-", "-ena-", "-enc-", "-sfg-", "-tpf-", "-tpc-", "-iob-", "-tpe-")
     }
 }
