@@ -1,7 +1,5 @@
 package com.jarvis.assistant.settings
 
-import com.jarvis.assistant.security.AppLockManager
-
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -28,31 +26,19 @@ import com.jarvis.assistant.R
 import com.jarvis.assistant.util.PersistentMemory
 import com.jarvis.assistant.util.SettingsManager
 import com.jarvis.assistant.voice.TextToSpeechHelper
-import com.jarvis.assistant.voice.VoiceAuthManager
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 class SettingsActivity : AppCompatActivity() {
 
     private lateinit var settings: SettingsManager
     private lateinit var memory: PersistentMemory
     private lateinit var tts: TextToSpeechHelper
-    private lateinit var voiceAuth: VoiceAuthManager
     private lateinit var voiceTypeLabel: TextView
     private lateinit var noteText: TextView
-    private lateinit var voiceAuthStatus: TextView
     private var overlayButton: Button? = null
     private var overlayNote: TextView? = null
     private var wakeStatusView: TextView? = null
     private var batteryButton: Button? = null
     private val voiceChipRefs = mutableMapOf<String, LinearLayout>()
-    private val scope = CoroutineScope(Dispatchers.Main)
-
-    private val micPermissionLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted -> if (granted) runEnrollment() else toast("Microphone permission is needed to enroll your voice.") }
 
     private var phonePermissionsText: TextView? = null
     private val phonePermissionLauncher = registerForActivityResult(
@@ -67,7 +53,6 @@ class SettingsActivity : AppCompatActivity() {
         settings = SettingsManager(this)
         memory = PersistentMemory(this)
         tts = TextToSpeechHelper(this)
-        voiceAuth = VoiceAuthManager(this)
         setContentView(FrameLayout(this).apply {
             setBackgroundResource(R.drawable.glass_screen_bg)
             addView(buildUi())
@@ -290,6 +275,9 @@ class SettingsActivity : AppCompatActivity() {
             addView(linkRow(R.drawable.ic_feedback, "APP ICON", "Pick any of 21 launcher icons") {
                 startActivity(Intent(this@SettingsActivity, IconPickerActivity::class.java))
             })
+            addView(linkRow(R.drawable.ic_lock, "EXTRA FEATURES", "Voice lock, app lock & lock screen") {
+                startActivity(Intent(this@SettingsActivity, ExtraFeaturesActivity::class.java))
+            })
         })
 
         // Voice Type selector removed — only male/JARVIS voice is used
@@ -506,119 +494,6 @@ class SettingsActivity : AppCompatActivity() {
             })
         })
 
-        root.addView(sectionCard {
-            addView(sectionTitle("Voice Authentication", R.drawable.ic_mic))
-            addView(bodyText(
-                "Approximate on-device voice matching — not a bank-grade biometric, but good " +
-                "enough to reject an obviously different voice. Checked once per app session, " +
-                "not on every command."
-            ))
-            voiceAuthStatus = bodyText(voiceAuthStatusText())
-            addView(voiceAuthStatus)
-
-            addView(hudButton("ENROLL MY VOICE", filled = true, iconRes = R.drawable.ic_mic) {
-                if (ContextCompat.checkSelfPermission(this@SettingsActivity, Manifest.permission.RECORD_AUDIO)
-                    == PackageManager.PERMISSION_GRANTED
-                ) {
-                    runEnrollment()
-                } else {
-                    micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                }
-            })
-
-            lateinit var voiceAuthToggle: Button
-            voiceAuthToggle = hudButton(
-                if (voiceAuth.isEnabled()) "DISABLE VOICE LOCK" else "ENABLE VOICE LOCK"
-            ) {
-                if (!voiceAuth.isEnrolled()) {
-                    toast("Enroll your voice first.")
-                } else {
-                    val nowEnabled = !voiceAuth.isEnabled()
-                    voiceAuth.setEnabled(nowEnabled)
-                    voiceAuthStatus.text = voiceAuthStatusText()
-                }
-            }
-            addView(voiceAuthToggle)
-
-            addView(hudButton("RESET VOICE ENROLLMENT") {
-                voiceAuth.resetEnrollment()
-                voiceAuthStatus.text = voiceAuthStatusText()
-                voiceAuthToggle.text = "ENABLE VOICE LOCK"
-                toast("Voice enrollment cleared.")
-            })
-        })
-
-        root.addView(sectionCard {
-            
-            addView(sectionTitle("Jarvis App Lock", R.drawable.ic_lock))
-            addView(bodyText(
-                "PIN protects apps you lock by voice (\"lock WhatsApp\"). " +
-                "Stored as a hash only — not your phone lock screen PIN."
-            ))
-            val pinStatus = bodyText(
-                if (AppLockManager(this@SettingsActivity).hasPin()) "PIN is set."
-                else "No PIN set yet — lock commands need a PIN first."
-            )
-            addView(pinStatus)
-            addView(hudButton("SET PASSWORD") {
-                showGlassInputDialog(
-                    title = "Jarvis App Password",
-                    message = "Min 4 characters. Stored as hash only.",
-                    hint = "Password",
-                    password = true,
-                    positive = "Save"
-                ) { s ->
-                    if (s.length >= 4) {
-                        AppLockManager(this@SettingsActivity).setCredential(
-                            AppLockManager.LockType.PASSWORD, s
-                        )
-                        toast("Password saved.")
-                    } else toast("Min 4 characters.")
-                }
-            })
-            addView(hudButton("SET PATTERN PATH") {
-                showGlassInputDialog(
-                    title = "Pattern (dots 0-8)",
-                    message = "3x3 grid: 0 1 2 / 3 4 5 / 6 7 8. Example: 0-3-6-7-8",
-                    hint = "0-1-2-5-8",
-                    password = true,
-                    positive = "Save"
-                ) { s ->
-                    val v = s.trim()
-                    if (v.length >= 5 && v.contains("-")) {
-                        AppLockManager(this@SettingsActivity).setCredential(
-                            AppLockManager.LockType.PATTERN, v
-                        )
-                        toast("Pattern saved.")
-                    } else toast("Use form like 0-1-2-5-8")
-                }
-            })
-            addView(hudButton("SET / CHANGE APP PIN") {
-                showJarvisPinDialog(pinStatus)
-            })
-            addView(hudButton("CLEAR APP PIN") {
-                val prefs = getSharedPreferences("jarvis_app_lock", MODE_PRIVATE)
-                prefs.edit().remove("pin_hash").apply()
-                pinStatus.text = "No PIN set yet — lock commands need a PIN first."
-                toast("App PIN cleared.")
-            })
-
-            addView(sectionTitle("Lock Screen", R.drawable.ic_lock))
-            addView(bodyText(
-                "Android no longer allows regular apps to set or change your device's lock " +
-                "screen PIN/pattern directly (a security restriction since Android 8) — only " +
-                "this shortcut into system settings is possible. For an in-app lock instead, " +
-                "use \"lock [app name]\" by voice, which is Jarvis's own PIN-gated app lock."
-            ))
-            addView(hudButton("OPEN LOCK SCREEN SETTINGS") {
-                try {
-                    startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS))
-                } catch (e: Exception) {
-                    toast("Couldn't open security settings on this device.")
-                }
-            })
-        })
-
         root.addView(hudButton("CLOSE", iconRes = R.drawable.ic_back) { finish() }.apply {
             val lp = layoutParams as LinearLayout.LayoutParams
             lp.topMargin = 48
@@ -627,32 +502,6 @@ class SettingsActivity : AppCompatActivity() {
 
         return ScrollView(this).apply {
             addView(root)
-        }
-    }
-
-    private fun voiceAuthStatusText(): String = when {
-        !voiceAuth.isEnrolled() -> "Not enrolled yet."
-        voiceAuth.isEnabled() -> "Enrolled — voice lock is ON."
-        else -> "Enrolled — voice lock is OFF."
-    }
-
-    private fun runEnrollment() {
-        toast("Enrolling — say a short phrase 3 times when prompted.")
-        scope.launch {
-            val samples = mutableListOf<ShortArray>()
-            repeat(3) { i ->
-                toast("Sample ${i + 1} of 3 — speak now…")
-                val sample = withContext(Dispatchers.IO) { voiceAuth.captureSample(1800) }
-                if (sample != null) samples.add(sample)
-            }
-            if (samples.size < 2) {
-                toast("Didn't capture enough audio — try again somewhere quieter.")
-                return@launch
-            }
-            voiceAuth.enrollFromSamples(samples)
-            voiceAuth.setEnabled(true)
-            voiceAuthStatus.text = voiceAuthStatusText()
-            toast("Voice enrolled and voice lock enabled.")
         }
     }
 
@@ -776,94 +625,6 @@ class SettingsActivity : AppCompatActivity() {
     override fun onDestroy() {
         tts.shutdown()
         super.onDestroy()
-    }
-
-    private fun showJarvisPinDialog(pinStatus: TextView) {
-        showGlassInputDialog(
-            title = "Jarvis App PIN",
-            message = "Min 4 digits. Hash only — not phone lock PIN.",
-            hint = "••••",
-            password = false,
-            positive = "SAVE"
-        ) { pin ->
-            if (pin.length < 4) toast("PIN must be at least 4 digits.")
-            else {
-                AppLockManager(this).setPin(pin)
-                pinStatus.text = "PIN is set."
-                toast("App PIN saved.")
-            }
-        }
-    }
-
-
-
-    private fun showGlassInputDialog(
-        title: String,
-        message: String? = null,
-        hint: String,
-        password: Boolean,
-        positive: String = "Save",
-        onSave: (String) -> Unit
-    ) {
-        val pad = (20 * resources.displayMetrics.density).toInt()
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(pad, pad / 2, pad, pad / 2)
-            background = GradientDrawable().apply {
-                cornerRadius = 28f
-                setColor(0xE00A0B14.toInt())
-                setStroke(2, 0x5538D6FF.toInt())
-            }
-        }
-        if (!message.isNullOrBlank()) {
-            root.addView(TextView(this).apply {
-                text = message
-                setTextColor(0xFFA9BCC6.toInt())
-                textSize = 12f
-                typeface = Typeface.DEFAULT
-                setPadding(0, 0, 0, pad / 2)
-            })
-        }
-        val input = EditText(this).apply {
-            this.hint = hint
-            setHintTextColor(0xFFA9BCC6.toInt())
-            setTextColor(0xFFF2FBFF.toInt())
-            textSize = 16f
-            typeface = Typeface.DEFAULT
-            inputType = if (password)
-                android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
-            else
-                android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
-            background = GradientDrawable().apply {
-                cornerRadius = 20f
-                setColor(0x14FFFFFF.toInt())
-                setStroke(2, 0x3338D6FF.toInt())
-            }
-            setPadding(pad, pad * 2 / 3, pad, pad * 2 / 3)
-        }
-        root.addView(input)
-
-        val dlg = android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-            .setTitle(title)
-            .setView(root)
-            .setPositiveButton(positive) { _, _ -> onSave(input.text?.toString().orEmpty()) }
-            .setNegativeButton("Cancel", null)
-            .create()
-
-        dlg.setOnShowListener {
-            dlg.window?.setBackgroundDrawable(GradientDrawable().apply {
-                cornerRadius = 32f
-                setColor(0xF00A0B14.toInt())
-                setStroke(2, 0x8838D6FF.toInt())
-            })
-            dlg.getButton(android.app.AlertDialog.BUTTON_POSITIVE)?.setTextColor(0xFF38D6FF.toInt())
-            dlg.getButton(android.app.AlertDialog.BUTTON_NEGATIVE)?.setTextColor(0xFFA9BCC6.toInt())
-            dlg.findViewById<TextView>(android.R.id.title)?.apply {
-                setTextColor(0xFF38D6FF.toInt())
-                typeface = Typeface.DEFAULT
-            }
-        }
-        dlg.show()
     }
 
 }

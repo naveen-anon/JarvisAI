@@ -19,6 +19,10 @@ class SettingsManager(context: Context) {
     fun getVoiceType(): String = prefs.getString("voice_type", "male") ?: "male"
     fun setVoiceType(type: String) = prefs.edit().putString("voice_type", type).apply()
 
+    /** ElevenLabs premade male voice id selected in Settings (empty = default male). */
+    fun getElevenVoiceId(): String = prefs.getString("eleven_voice_id", "") ?: ""
+    fun setElevenVoiceId(id: String) = prefs.edit().putString("eleven_voice_id", id).apply()
+
     /** Prefer ElevenLabs real human voice when online + API key set (default true). */
     fun getPreferCloudVoice(): Boolean = prefs.getBoolean("prefer_cloud_voice", true)
     fun setPreferCloudVoice(enabled: Boolean) =

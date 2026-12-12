@@ -33,6 +33,7 @@ class TextToSpeechHelper(context: Context) {
     private var androidTts: TextToSpeech? = null
     private val androidReady = AtomicBoolean(false)
     private var pending: String? = null
+    private var pendingValidityCheck: (() -> Boolean)? = null
 
     init {
         androidTts = TextToSpeech(app) { status ->
@@ -40,8 +41,14 @@ class TextToSpeechHelper(context: Context) {
                 androidReady.set(true)
                 configureAndroidVoice()
                 pending?.let { t ->
+                    val check = pendingValidityCheck
                     pending = null
-                    speak(t)
+                    pendingValidityCheck = null
+                    if (check == null || check()) {
+                        speak(t, check)
+                    } else {
+                        Log.i(TAG, "Dropped queued speech — no longer valid by the time TTS was ready")
+                    }
                 }
                 Log.i(TAG, "Android TTS ready (fallback)")
             } else {
@@ -66,8 +73,14 @@ class TextToSpeechHelper(context: Context) {
     /**
      * Speak [text] using the best available engine.
      * Safe to call from any thread.
+     *
+     * [isStillValid], if given, is re-checked right before audio actually starts —
+     * including after any queuing delay (cold TTS init, cloud network round-trip).
+     * If it returns false by then, the speech is silently dropped instead of
+     * playing something that's no longer relevant (e.g. announcing a phone call
+     * that's already been answered or has ended by the time we were ready to speak).
      */
-    fun speak(text: String) {
+    fun speak(text: String, isStillValid: (() -> Boolean)? = null) {
         val cleaned = text
             .replace("...", ", ")
             .replace(" — ", ", ")
@@ -80,6 +93,10 @@ class TextToSpeechHelper(context: Context) {
         if (preferCloud && eleven.isConfigured) {
             scope.launch {
                 try {
+                    if (isStillValid != null && !isStillValid()) {
+                        Log.i(TAG, "Skipped ElevenLabs speak — no longer valid")
+                        return@launch
+                    }
                     stopLocalEngines()
                     val ok = eleven.speak(cleaned)
                     if (ok) {
@@ -87,20 +104,24 @@ class TextToSpeechHelper(context: Context) {
                         return@launch
                     }
                     Log.w(TAG, "ElevenLabs failed — falling back")
-                    speakOffline(cleaned)
+                    speakOffline(cleaned, isStillValid)
                 } catch (e: Exception) {
                     Log.e(TAG, "ElevenLabs error: ${e.message}")
-                    speakOffline(cleaned)
+                    speakOffline(cleaned, isStillValid)
                 }
             }
             return
         }
 
         // 2 & 3) Offline path
-        speakOffline(cleaned)
+        speakOffline(cleaned, isStillValid)
     }
 
-    private fun speakOffline(text: String) {
+    private fun speakOffline(text: String, isStillValid: (() -> Boolean)? = null) {
+        if (isStillValid != null && !isStillValid()) {
+            Log.i(TAG, "Skipped offline speak — no longer valid")
+            return
+        }
         // Prefer Piper when native stack is ready
         if (piper.isReady) {
             try {
@@ -116,14 +137,19 @@ class TextToSpeechHelper(context: Context) {
             }
         }
 
-        speakAndroid(text)
+        speakAndroid(text, isStillValid)
     }
 
-    private fun speakAndroid(text: String) {
+    private fun speakAndroid(text: String, isStillValid: (() -> Boolean)? = null) {
         val tts = androidTts
         if (tts == null || !androidReady.get()) {
             pending = text
+            pendingValidityCheck = isStillValid
             Log.w(TAG, "Android TTS not ready — queued")
+            return
+        }
+        if (isStillValid != null && !isStillValid()) {
+            Log.i(TAG, "Skipped Android TTS speak — no longer valid")
             return
         }
         try {

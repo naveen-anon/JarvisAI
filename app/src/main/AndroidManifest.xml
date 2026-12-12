@@ -390,6 +390,10 @@
             android:theme="@style/Theme.Jarvis" />
 
         <activity
+            android:name=".settings.ExtraFeaturesActivity"
+            android:exported="false" />
+
+        <activity
             android:name=".chat.ChatActivity"
             android:exported="false" />
 

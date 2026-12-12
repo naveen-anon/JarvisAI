@@ -1040,20 +1040,45 @@ class AssistantForegroundService : Service() {
      * Speaks incoming call/VoIP announcements (phone/WhatsApp) without opening command STT.
      * Mic is kept off; wake word is re-armed after speech.
      */
-    private fun announceIncomingCall(message: String) {
+    /** True only while a phone call is actually still ringing (not answered, not ended). */
+    private fun isStillRinging(): Boolean = try {
+        (getSystemService(TELEPHONY_SERVICE) as? android.telephony.TelephonyManager)
+            ?.callState == android.telephony.TelephonyManager.CALL_STATE_RINGING
+    } catch (_: Exception) {
+        true // can't check -> don't block the announcement over it
+    }
+
+    private fun announceIncomingCall(message: String, retriesLeft: Int = 6) {
         val now = System.currentTimeMillis()
         if (message == lastCallAnnounceMsg && now - lastCallAnnounceMs < 5000L) return
         if (now - lastCallAnnounceMs < 1500L) return
+
+        // Saying "incoming call" once the user has already answered (or the call
+        // ended/went to voicemail) is worse than staying silent — re-check live
+        // state right before we commit to speaking, not just when the ring event
+        // first fired.
+        if (!isStillRinging()) {
+            android.util.Log.i("JarvisService", "Call announce skipped (no longer ringing): $message")
+            return
+        }
+
+        // Do not interrupt an active command capture — but retry shortly instead
+        // of dropping it forever, so a brief listen-cycle doesn't eat the whole
+        // announcement.
+        if (listenCycleRunning) {
+            if (retriesLeft <= 0) {
+                android.util.Log.i("JarvisService", "Call announce dropped (busy too long): $message")
+                return
+            }
+            android.util.Log.i("JarvisService", "Call announce deferred (listening), retry in 900ms: $message")
+            mainHandler.postDelayed({ announceIncomingCall(message, retriesLeft - 1) }, 900L)
+            return
+        }
+
         lastCallAnnounceMs = now
         lastCallAnnounceMsg = message
 
         try { updateNotification(message) } catch (_: Exception) {}
-        // Do not interrupt an active command capture.
-        if (listenCycleRunning) {
-            android.util.Log.i("JarvisService", "Call announce deferred (listening): $message")
-            return
-        }
-
         try { com.jarvis.assistant.util.CallHistoryStore(this).record(message) } catch (_: Exception) {}
         cancelPendingWakeResume()
         forceReleaseCommandMic()
@@ -1061,7 +1086,12 @@ class AssistantForegroundService : Service() {
         listener?.onStateChanged(BrainState.SPEAKING)
         listener?.onResponse(message, false)
         try {
-            tts.speak(message)
+            // Re-validated again right at speak time: covers the case where the
+            // TTS engine itself was still cold-initializing and queued this
+            // message internally (see TextToSpeechHelper's `pending` path) — by
+            // the time it's actually ready to play, the call may have been
+            // answered already.
+            tts.speak(message) { isStillRinging() }
         } catch (_: Exception) {}
         listener?.onStateChanged(BrainState.IDLE)
         resumeWakeSoon(900L)
