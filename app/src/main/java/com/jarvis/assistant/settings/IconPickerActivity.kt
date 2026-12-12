@@ -126,8 +126,11 @@ class IconPickerActivity : AppCompatActivity() {
 
         // Sections
         addSection(root, "ORIGINAL", listOf(AppIconManager.DEFAULT))
-        addSection(root, "NEON PACK", AppIconManager.PACK.take(10))
-        addSection(root, "WORDMARK PACK", AppIconManager.PACK.drop(10))
+        addSection(root, "NEON PACK", AppIconManager.PACK.subList(0, 10))
+        addSection(root, "WORDMARK PACK", AppIconManager.PACK.subList(10, 20))
+        addSection(root, "HUD PACK", AppIconManager.PACK.subList(20, 30))
+        addSection(root, "SIGIL PACK", AppIconManager.PACK.subList(30, 40))
+        addSection(root, "GUARDIAN PACK", AppIconManager.PACK.subList(40, 50))
 
         return ScrollView(this).apply {
             isFillViewport = true

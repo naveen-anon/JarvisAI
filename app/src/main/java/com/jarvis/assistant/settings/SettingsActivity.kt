@@ -279,7 +279,7 @@ class SettingsActivity : AppCompatActivity() {
             addView(linkRow(R.drawable.ic_feedback, "SEND FEEDBACK", "Help improve J.A.R.V.I.S") {
                 startActivity(Intent(this@SettingsActivity, FeedbackActivity::class.java))
             })
-            addView(linkRow(R.drawable.ic_feedback, "APP ICON", "Pick any of 21 launcher icons") {
+            addView(linkRow(R.drawable.ic_feedback, "APP ICON", "Pick any of 51 launcher icons") {
                 startActivity(Intent(this@SettingsActivity, IconPickerActivity::class.java))
             })
             addView(linkRow(R.drawable.ic_lock, "EXTRA FEATURES", "Voice lock, app lock & lock screen") {
