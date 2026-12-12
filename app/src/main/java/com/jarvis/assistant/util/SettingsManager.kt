@@ -100,8 +100,8 @@ class SettingsManager(context: Context) {
 
     fun getBackgroundListen(): Boolean = prefs.getBoolean("background_listen", true)
     
-    /** Google STT continuous "hey jarvis" — higher battery; off by default. */
-    fun getSttContinuousWake(): Boolean = prefs.getBoolean("stt_continuous_wake", true)
+    /** Google STT continuous "hey jarvis" — higher battery + more false wakes; off by default. */
+    fun getSttContinuousWake(): Boolean = prefs.getBoolean("stt_continuous_wake", false)
     fun setSttContinuousWake(enabled: Boolean) =
         prefs.edit().putBoolean("stt_continuous_wake", enabled).apply()
 
@@ -130,6 +130,21 @@ class SettingsManager(context: Context) {
     fun getAnnounceWhatsAppVideoCalls(): Boolean = prefs.getBoolean("announce_wa_video", true)
     fun setAnnounceWhatsAppVideoCalls(enabled: Boolean) =
         prefs.edit().putBoolean("announce_wa_video", enabled).apply()
+
+    /** Master switch for app call announcements (WA / Telegram / Instagram / Snapchat). */
+    fun getAnnounceAppCalls(): Boolean = prefs.getBoolean("announce_app_calls", true)
+    fun setAnnounceAppCalls(enabled: Boolean) =
+        prefs.edit().putBoolean("announce_app_calls", enabled).apply()
+
+    /** Voice-call announce for Telegram / Instagram / Snapchat (WhatsApp has its own toggles). */
+    fun getAnnounceVoiceCalls(): Boolean = prefs.getBoolean("announce_voice_calls", true)
+    fun setAnnounceVoiceCalls(enabled: Boolean) =
+        prefs.edit().putBoolean("announce_voice_calls", enabled).apply()
+
+    /** Video-call announce for Telegram / Instagram / Snapchat. */
+    fun getAnnounceVideoCalls(): Boolean = prefs.getBoolean("announce_video_calls", true)
+    fun setAnnounceVideoCalls(enabled: Boolean) =
+        prefs.edit().putBoolean("announce_video_calls", enabled).apply()
 
     fun getProactiveAlertsEnabled(): Boolean = prefs.getBoolean("proactive_alerts", true)
     fun setProactiveAlertsEnabled(enabled: Boolean) = prefs.edit().putBoolean("proactive_alerts", enabled).apply()

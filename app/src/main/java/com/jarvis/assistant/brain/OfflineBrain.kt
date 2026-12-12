@@ -974,46 +974,97 @@ class OfflineBrain(
         Regex("""(?i)(?:message|text|sms)\s+(.+?)\s+(?:that\s+|i(?:'|’)m\s+|i am\s+|ki\s+)(.+)""").find(cmd)?.let { m ->
             val target = m.groupValues[1].trim()
             val msg = m.groupValues[2].trim()
-            if (target.length in 2..40 && msg.length >= 2) {
-                return AssistantCommand("whatsapp_message", target, msg)
-            }
-        }
-        Regex("""(?i)(?:whatsapp|wa)\s+(.+?)\s+(.+)""").find(cmd)?.let { m ->
-            val target = m.groupValues[1].trim()
-            val msg = m.groupValues[2].trim()
-            if (!msg.startsWith("pe") && target.length in 2..40 && msg.length >= 2 &&
-                !containsAny(msg, "open", "call", "video")
-            ) {
+            if (target.length in 2..40 && msg.length >= 2 && !isHinglishParticle(target)) {
                 return AssistantCommand("whatsapp_message", target, msg)
             }
         }
 
-        // WhatsApp — "whatsapp pe NAME ko sms kro MESSAGE"
-        Regex("""whatsapp\s*(?:pe|par)?\s+(.+?)\s+ko\s+(?:sms|message|msg|text)?\s*(?:karo|kro|kar do|bhejo|bhej do|bhejna)?\s+(.+)""")
+        // File share — "whatsapp pe ashu ko file send karo report.pdf"
+        Regex("""(?i)(?:whatsapp|wa|telegram)?\s*(?:pe|par)?\s*(.+?)\s+ko\s+(?:ye\s+)?(?:file|document|doc|pdf|apk|zip|photo|image|video)?\s*(?:send\s+)?(?:karo|kro|bhejo|bhej do|share\s+karo)?\s+(.+\.\w{2,5})""")
             .find(cmd)?.let { m ->
                 val target = m.groupValues[1].trim()
-                val msg = m.groupValues[2].trim()
-                if (target.isNotEmpty() && msg.isNotEmpty())
+                val fileName = m.groupValues[2].trim()
+                val app = when {
+                    "telegram" in cmd -> "telegram"
+                    else -> "whatsapp"
+                }
+                if (target.isNotEmpty() && !isHinglishParticle(target) && fileName.contains('.')) {
+                    return AssistantCommand("share_file", target, fileName, extra = mapOf("app" to app))
+                }
+            }
+        Regex("""(?i)(?:send|share|bhejo)\s+(?:this\s+)?(?:file\s+)?(.+\.\w{2,5})\s+(?:to|ko)\s+(.+?)(?:\s+on\s+(whatsapp|telegram|wa))?$""")
+            .find(cmd)?.let { m ->
+                val fileName = m.groupValues[1].trim()
+                val target = m.groupValues[2].trim()
+                val app = m.groupValues.getOrNull(3)?.lowercase()?.ifBlank { "whatsapp" } ?: "whatsapp"
+                if (!isHinglishParticle(target) && fileName.contains('.')) {
+                    return AssistantCommand("share_file", target, fileName, extra = mapOf("app" to app))
+                }
+            }
+        Regex("""(?i)(?:share|send|bhejo)\s+(?:file\s+)?(.+\.\w{2,5})(?:\s+on\s+(whatsapp|telegram|wa))?$""")
+            .find(cmd)?.let { m ->
+                val fileName = m.groupValues[1].trim()
+                val app = m.groupValues.getOrNull(2)?.lowercase()?.ifBlank { "system" } ?: "system"
+                if (fileName.contains('.')) {
+                    return AssistantCommand("share_file", null, fileName, extra = mapOf("app" to app))
+                }
+            }
+
+        // WhatsApp — "whatsapp pe NAME ko sms/message/file kro ..."
+        // Must run BEFORE the loose "whatsapp X Y" pattern, otherwise "pe" is taken as the contact.
+        Regex("""(?i)whatsapp\s*(?:pe|par)?\s+(.+?)\s+ko\s+(?:sms|message|msg|text|file)?\s*(?:send\s+)?(?:karo|kro|kar do|bhejo|bhej do|bhejna)?\s*(.*)""")
+            .find(cmd)?.let { m ->
+                val target = m.groupValues[1].trim()
+                val msg = m.groupValues[2].trim().ifBlank { " " }
+                if (target.isNotEmpty() && !isHinglishParticle(target) &&
+                    msg.contains('.') && msg.length in 5..80 && !msg.contains(' ')
+                ) {
+                    return AssistantCommand("share_file", target, msg, extra = mapOf("app" to "whatsapp"))
+                }
+                if (target.isNotEmpty() && !isHinglishParticle(target))
                     return AssistantCommand("whatsapp_message", target, msg)
             }
 
         // WhatsApp — "NAME ko whatsapp pe sms kro MESSAGE"
-        Regex("""(.+?)\s+ko\s+whatsapp\s*(?:pe|par)?\s*(?:sms|message|msg|text)?\s*(?:karo|kro|kar do|bhejo)?\s*(?:ki|saying|bolna|bolo)?\s*(.+)""")
+        Regex("""(?i)(.+?)\s+ko\s+whatsapp\s*(?:pe|par)?\s*(?:sms|message|msg|text|file)?\s*(?:send\s+)?(?:karo|kro|kar do|bhejo)?\s*(?:ki|saying|bolna|bolo)?\s*(.*)""")
             .find(cmd)?.let { m ->
                 val target = m.groupValues[1].trim()
-                val msg = m.groupValues[2].trim()
-                if (target.isNotEmpty() && msg.isNotEmpty())
+                val msg = m.groupValues[2].trim().ifBlank { " " }
+                if (target.isNotEmpty() && !isHinglishParticle(target) && target.length in 2..40)
+                    return AssistantCommand("whatsapp_message", target, msg)
+            }
+
+        // WhatsApp — "Whatsapp ashu ko sms kro hm" (no "pe")
+        Regex("""(?i)(?:whatsapp|wa)\s+(.+?)\s+ko\s+(?:sms|message|msg|text)?\s*(?:karo|kro|kar do|bhejo)?\s*(.*)""")
+            .find(cmd)?.let { m ->
+                val target = m.groupValues[1].trim()
+                val msg = m.groupValues[2].trim().ifBlank { " " }
+                if (target.isNotEmpty() && !isHinglishParticle(target) && target.length in 2..40)
                     return AssistantCommand("whatsapp_message", target, msg)
             }
 
         // WhatsApp — English
-        Regex("""(?:send\s+)?whatsapp\s+(?:to\s+)?(.+?)\s+saying\s+(.+)""").find(cmd)?.let { m ->
+        Regex("""(?i)(?:send\s+)?whatsapp\s+(?:to\s+)?(.+?)\s+saying\s+(.+)""").find(cmd)?.let { m ->
             val target = m.groupValues[1].trim()
-            return AssistantCommand("whatsapp_message", target, m.groupValues[2].trim())
+            if (!isHinglishParticle(target))
+                return AssistantCommand("whatsapp_message", target, m.groupValues[2].trim())
         }
-        Regex("""(?:message|send)\s+(.+?)\s+on\s+whatsapp\s+saying\s+(.+)""").find(cmd)?.let { m ->
+        Regex("""(?i)(?:message|send)\s+(.+?)\s+on\s+whatsapp\s+saying\s+(.+)""").find(cmd)?.let { m ->
             val target = m.groupValues[1].trim()
-            return AssistantCommand("whatsapp_message", target, m.groupValues[2].trim())
+            if (!isHinglishParticle(target))
+                return AssistantCommand("whatsapp_message", target, m.groupValues[2].trim())
+        }
+
+        // Loose fallback: "whatsapp NAME message..." — never treat particles (pe/par/se/ko) as a name
+        Regex("""(?i)(?:whatsapp|wa)\s+(.+?)\s+(.+)""").find(cmd)?.let { m ->
+            val target = m.groupValues[1].trim()
+            val msg = m.groupValues[2].trim()
+            if (!isHinglishParticle(target) &&
+                target.length in 2..40 && msg.length >= 2 &&
+                !containsAny(msg, "open", "call", "video")
+            ) {
+                return AssistantCommand("whatsapp_message", target, msg)
+            }
         }
 
 
@@ -1414,4 +1465,17 @@ class OfflineBrain(
     /** Whole-word match, so short words like "mute" don't false-positive inside "commute". */
     private fun containsWord(text: String, word: String) =
         Regex("\\b${Regex.escape(word)}\\b").containsMatchIn(text)
+
+    /**
+     * Hinglish particles that must never be treated as a contact name
+     * (e.g. "whatsapp pe ashu ko …" must not resolve target = "pe").
+     */
+    private fun isHinglishParticle(token: String): Boolean {
+        val t = token.trim().lowercase(Locale.getDefault())
+        return t in setOf(
+            "pe", "par", "se", "ko", "ke", "ki", "ka", "mein", "me", "mai",
+            "to", "tak", "bhi", "hi", "na", "ne", "ye", "yeh", "wo", "woh",
+            "the", "a", "an", "on", "in", "at", "for", "to", "from"
+        )
+    }
 }

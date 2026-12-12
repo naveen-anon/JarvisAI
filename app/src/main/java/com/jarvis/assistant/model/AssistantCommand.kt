@@ -43,6 +43,8 @@ enum class ActionType(val key: String) {
     WHATSAPP_CALL("whatsapp_call"),
     WHATSAPP_MESSAGE("whatsapp_message"),
     TELEGRAM_MESSAGE("telegram_message"),
+    /** Share a local file. target = contact (optional), message = filename, extra app=whatsapp|telegram|system */
+    SHARE_FILE("share_file"),
     SET_REMINDER("set_reminder"),
     READ_CLIPBOARD("read_clipboard"),
     OPEN_CLIPBOARD_LINK("open_clipboard_link"),

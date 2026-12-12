@@ -67,6 +67,11 @@ class CommandExecutor(private val context: Context) {
             ActionType.WHATSAPP_CALL -> whatsappCall(cmd.target, cmd.message?.contains("video") == true)
             ActionType.WHATSAPP_MESSAGE -> whatsappMessage(cmd.target, cmd.message)
             ActionType.TELEGRAM_MESSAGE -> telegramMessage(cmd.target, cmd.message)
+            ActionType.SHARE_FILE -> shareFile(
+                contact = cmd.target,
+                fileName = cmd.message,
+                appHint = cmd.extra["app"]
+            )
             ActionType.SCREENSHOT -> runScreenshotAnalyze()
             ActionType.ANALYZE_SCREEN -> runScreenshotAnalyze()
             ActionType.READ_SCREEN -> readScreenRaw()
@@ -913,6 +918,12 @@ private fun setAlarm(target: String?): String {
      */
     private fun whatsappMessage(target: String?, message: String?): String {
         if (target.isNullOrBlank()) return "Send a WhatsApp message to whom?"
+        // Guard against Hinglish particles mis-parsed as a contact ("pe", "par", "ko"…)
+        val particle = target.trim().lowercase()
+        if (particle in setOf("pe", "par", "se", "ko", "ke", "ki", "ka", "mein", "me", "mai",
+                "to", "tak", "bhi", "hi", "na", "ne", "ye", "yeh", "wo", "woh")) {
+            return "I couldn't understand the contact name, sir. Try \"Ashu ko WhatsApp pe message bhejo\"."
+        }
         if (message.isNullOrBlank()) return "What should the message say?"
         val rawNumber = lookupContactNumber(target) ?: return if (
             !hasPermission(Manifest.permission.READ_CONTACTS) &&
@@ -920,7 +931,7 @@ private fun setAlarm(target: String?): String {
         ) {
             "Contacts permission is off, sir. Enable it in Jarvis → Settings → Phone permissions."
         } else {
-            "No number found for $target, sir."
+            "No number found for $target, sir. Try the exact name saved in Contacts."
         }
 
         val digits = rawNumber.filter { it.isDigit() }
@@ -946,6 +957,88 @@ private fun setAlarm(target: String?): String {
             } catch (e2: Exception) {
                 "I was unable to open WhatsApp, sir. Please confirm it is installed."
             }
+        }
+    }
+
+    /**
+     * Share a file from device storage to WhatsApp / Telegram / system share sheet.
+     * Requires All-files access for discovery. Uses FileProvider for a safe content:// URI.
+     */
+    private fun shareFile(contact: String?, fileName: String?, appHint: String?): String {
+        if (fileName.isNullOrBlank()) {
+            return "Which file should I share, sir? Say the full name with extension, like report.pdf or photo.jpg."
+        }
+        if (!com.jarvis.assistant.util.FileFinder.hasStorageAccess()) {
+            return "I need All files access to find files, sir. Enable it in system Settings for Jarvis, then try again."
+        }
+        val file = com.jarvis.assistant.util.FileFinder.findFile(fileName.trim())
+            ?: return "I couldn't find \"$fileName\" on this device, sir. Check Downloads or say the exact name."
+
+        val uri = try {
+            androidx.core.content.FileProvider.getUriForFile(
+                context,
+                context.packageName + ".fileprovider",
+                file
+            )
+        } catch (e: Exception) {
+            android.util.Log.e("CommandExecutor", "FileProvider failed", e)
+            return "Couldn't prepare that file for sharing, sir."
+        }
+
+        val mime = android.webkit.MimeTypeMap.getSingleton()
+            .getMimeTypeFromExtension(file.extension.lowercase())
+            ?: "*/*"
+
+        val hint = (appHint ?: "").lowercase()
+        val preferWhatsApp = "whatsapp" in hint || "wa" == hint
+        val preferTelegram = "telegram" in hint || "tg" == hint
+
+        // If a contact was given + WhatsApp preferred, open wa.me is not enough for files —
+        // we use ACTION_SEND with WhatsApp package so the chat picker lands on the right app.
+        return try {
+            val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                type = mime
+                putExtra(android.content.Intent.EXTRA_STREAM, uri)
+                putExtra(android.content.Intent.EXTRA_TEXT, contact?.let { "Shared via Jarvis for $it" } ?: "Shared via Jarvis")
+                addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                when {
+                    preferWhatsApp -> setPackage("com.whatsapp")
+                    preferTelegram -> setPackage("org.telegram.messenger")
+                }
+            }
+            try {
+                context.startActivity(send)
+            } catch (_: Exception) {
+                // Fallback: system share sheet (or WhatsApp Business)
+                send.setPackage(null)
+                if (preferWhatsApp) {
+                    try {
+                        send.setPackage("com.whatsapp.w4b")
+                        context.startActivity(send)
+                        return "Opening WhatsApp Business to share ${file.name}" +
+                            (contact?.let { " with $it" } ?: "") + ", sir. Pick the chat and send."
+                    } catch (_: Exception) {
+                        send.setPackage(null)
+                    }
+                }
+                context.startActivity(
+                    android.content.Intent.createChooser(send, "Share via Jarvis")
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+                return "Opening share sheet for ${file.name}, sir."
+            }
+            val appLabel = when {
+                preferWhatsApp -> "WhatsApp"
+                preferTelegram -> "Telegram"
+                else -> "the share sheet"
+            }
+            "Opening $appLabel to share ${file.name}" +
+                (contact?.let { " with $it" } ?: "") +
+                ", sir. Select the chat and tap Send."
+        } catch (e: Exception) {
+            android.util.Log.e("CommandExecutor", "shareFile failed", e)
+            "I couldn't share that file, sir."
         }
     }
 

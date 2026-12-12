@@ -13,7 +13,7 @@ import java.io.File
 object FileFinder {
 
     private val extensionRegex = Regex(
-        """\b[\w\-]+\.(py|kt|kts|java|js|ts|json|xml|html|css|md|txt|c|cpp|h|sh|yml|yaml|gradle|properties|csv|sql)\b""",
+        """\b[\w\-.]+\.(py|kt|kts|java|js|ts|json|xml|html|css|md|txt|c|cpp|h|sh|yml|yaml|gradle|properties|csv|sql|pdf|apk|zip|rar|7z|doc|docx|xls|xlsx|ppt|pptx|png|jpg|jpeg|gif|webp|mp3|mp4|mkv|wav|ogg)\b""",
         RegexOption.IGNORE_CASE
     )
 

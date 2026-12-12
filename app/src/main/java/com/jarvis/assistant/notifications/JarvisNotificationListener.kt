@@ -5,6 +5,16 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
 
+/**
+ * Listens for incoming call notifications from messaging apps and announces
+ * who is calling + voice vs video via [CallAnnouncementBridge].
+ *
+ * Supported packages:
+ *  - WhatsApp / WhatsApp Business
+ *  - Telegram / Telegram X
+ *  - Instagram
+ *  - Snapchat
+ */
 class JarvisNotificationListener : NotificationListenerService() {
 
     override fun onListenerConnected() {
@@ -29,38 +39,51 @@ class JarvisNotificationListener : NotificationListenerService() {
 
     private fun maybeAnnounceCall(sbn: StatusBarNotification) {
         val pkg = sbn.packageName ?: return
-        val isWhatsApp = pkg == "com.whatsapp" || pkg == "com.whatsapp.w4b"
-        if (!isWhatsApp) return
+        val app = APP_CATALOG[pkg] ?: return
+
+        val settings = com.jarvis.assistant.util.SettingsManager(this)
+        if (!settings.getAnnounceAppCalls()) return
 
         val n = sbn.notification ?: return
         val extras = n.extras
         val title = extras?.getCharSequence("android.title")?.toString()?.trim().orEmpty()
         val text = extras?.getCharSequence("android.text")?.toString()?.trim().orEmpty()
         val big = extras?.getCharSequence("android.bigText")?.toString()?.trim().orEmpty()
-        val all = "$title $text $big".lowercase()
+        val sub = extras?.getCharSequence("android.subText")?.toString()?.trim().orEmpty()
+        val all = "$title $text $big $sub".lowercase()
 
         // Ignore non-call / ended states.
-        if (containsAny(all, "missed", "ended", "declined", "finished", "ongoing", "tapped to return")) return
+        if (containsAny(all, "missed", "ended", "declined", "finished", "ongoing",
+                "tapped to return", "call back", "callback", "left a message")) return
 
         val categoryCall = n.category == Notification.CATEGORY_CALL
         val looksLikeCall = categoryCall ||
-            containsAny(all, "incoming", "calling", "ringing", "voice call", "video call")
+            containsAny(all, "incoming", "calling", "ringing", "voice call", "video call",
+                "is calling", "wants to video", "video chat", "audio call", "incoming call")
         if (!looksLikeCall) return
 
         val isVideo = containsAny(all, "video")
-        val settings = com.jarvis.assistant.util.SettingsManager(this)
-        if (isVideo && !settings.getAnnounceWhatsAppVideoCalls()) return
-        if (!isVideo && !settings.getAnnounceWhatsAppVoiceCalls()) return
-        val callType = if (isVideo) "WhatsApp video call" else "WhatsApp voice call"
-        val caller = when {
-            title.isNotBlank() && !title.equals("WhatsApp", true) && !title.equals("WhatsApp Business", true) -> title
-            else -> "unknown caller"
+        // Per-type toggles (WhatsApp has finer controls; others use master + type)
+        when {
+            app.id == "whatsapp" || app.id == "whatsapp_business" -> {
+                if (isVideo && !settings.getAnnounceWhatsAppVideoCalls()) return
+                if (!isVideo && !settings.getAnnounceWhatsAppVoiceCalls()) return
+            }
+            else -> {
+                if (isVideo && !settings.getAnnounceVideoCalls()) return
+                if (!isVideo && !settings.getAnnounceVoiceCalls()) return
+            }
         }
+
+        val callType = when {
+            isVideo -> "${app.label} video call"
+            else -> "${app.label} voice call"
+        }
+        val caller = extractCaller(title, text, app)
 
         val key = "${sbn.key}|$caller|$isVideo|${sbn.postTime / 5000L}"
         val now = System.currentTimeMillis()
         synchronized(seenCallKeys) {
-            // prune old
             val it = seenCallKeys.entries.iterator()
             while (it.hasNext()) {
                 if (now - it.next().value > 60_000L) it.remove()
@@ -72,6 +95,26 @@ class JarvisNotificationListener : NotificationListenerService() {
         val msg = "Incoming $callType from $caller."
         Log.i(TAG, "announce: $msg")
         CallAnnouncementBridge.announce(msg)
+    }
+
+    private fun extractCaller(title: String, text: String, app: AppInfo): String {
+        val badTitles = setOf(
+            app.label.lowercase(),
+            "whatsapp", "whatsapp business", "telegram", "telegram x",
+            "instagram", "snapchat", "incoming call", "video call", "voice call"
+        )
+        if (title.isNotBlank() && title.lowercase() !in badTitles &&
+            !title.equals(app.label, true)
+        ) {
+            return title
+        }
+        // Some apps put the name in the text body: "Ashu is calling"
+        val m = Regex("""(?i)^(.+?)\s+(?:is calling|wants to|calling)""").find(text)
+        if (m != null) {
+            val name = m.groupValues[1].trim()
+            if (name.isNotBlank() && name.lowercase() !in badTitles) return name
+        }
+        return "unknown caller"
     }
 
     private fun containsAny(text: String, vararg needles: String): Boolean =
@@ -93,6 +136,7 @@ class JarvisNotificationListener : NotificationListenerService() {
                     "whatsapp" in filter -> "whatsapp" in pkg
                     "telegram" in filter -> "telegram" in pkg
                     "instagram" in filter || "insta" in filter -> "instagram" in pkg
+                    "snap" in filter -> "snapchat" in pkg
                     "gmail" in filter || "mail" in filter || "email" in filter ->
                         "gm" in pkg || "mail" in pkg || "email" in pkg
                     "sms" in filter || "message" in filter ->
@@ -111,41 +155,40 @@ class JarvisNotificationListener : NotificationListenerService() {
                 else -> ""
             }
             if (title.isBlank() && bodyText.isBlank()) return@mapNotNull null
-            val appLabel = friendlyApp(sbn.packageName)
-            val body = listOf(title, bodyText).filter { it.isNotBlank() }.joinToString(": ")
-            val short = if (body.length > 160) body.take(160) + "…" else body
-            "$appLabel — $short"
-        }.distinct().take(limit)
-        if (lines.isEmpty()) {
-            return if (filter != null) "No $filter notifications right now, sir."
-            else "Nothing important in the notification shade, sir."
-        }
-        return "Here's what you missed, sir: " + lines.joinToString("; ")
+            val line = if (bodyText.isNotBlank()) "$title: $bodyText" else title
+            line.take(120)
+        }.take(limit)
+        if (lines.isEmpty()) return "No matching notifications, sir."
+        return "You have ${lines.size} notifications, sir. " + lines.joinToString(". ")
     }
 
-    private fun friendlyApp(pkg: String): String {
-        val p = pkg.lowercase()
-        return when {
-            "whatsapp" in p && "w4b" in p -> "WhatsApp Business"
-            "whatsapp" in p -> "WhatsApp"
-            "telegram" in p -> "Telegram"
-            "instagram" in p -> "Instagram"
-            "gm" in p || p.endsWith(".gm") -> "Gmail"
-            "youtube" in p -> "YouTube"
-            else -> pkg.substringAfterLast('.')
-        }
-    }
+    private data class AppInfo(val id: String, val label: String)
 
     companion object {
-        private const val TAG = "JarvisNotif"
-        @Volatile var instance: JarvisNotificationListener? = null
-        private val seenCallKeys = LinkedHashMap<String, Long>()
+        private const val TAG = "JarvisNotifListener"
+
+        private val APP_CATALOG = mapOf(
+            "com.whatsapp" to AppInfo("whatsapp", "WhatsApp"),
+            "com.whatsapp.w4b" to AppInfo("whatsapp_business", "WhatsApp Business"),
+            "org.telegram.messenger" to AppInfo("telegram", "Telegram"),
+            "org.telegram.messenger.web" to AppInfo("telegram", "Telegram"),
+            "org.thunderdog.challegram" to AppInfo("telegram", "Telegram X"),
+            "com.instagram.android" to AppInfo("instagram", "Instagram"),
+            "com.snapchat.android" to AppInfo("snapchat", "Snapchat")
+        )
+
+        private val seenCallKeys = mutableMapOf<String, Long>()
+
+        @Volatile
+        var instance: JarvisNotificationListener? = null
 
         fun summaryOrHelp(limit: Int = 8, appFilter: String? = null): String {
-            val i = instance
-            return if (i == null) {
+            val inst = instance
+            return if (inst != null) {
+                inst.summarizeActive(limit, appFilter)
+            } else {
                 "Notification access is off, sir. Enable Jarvis under Settings → Notification access."
-            } else i.summarizeActive(limit, appFilter)
+            }
         }
     }
 }
