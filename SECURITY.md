@@ -42,11 +42,16 @@ crashing when access is missing.
 
 Used only for:
 
+- Launching installed apps reliably when Android 10+ restricts background starts.
 - The optional app-lock overlay.
 - Reading / summarizing the current screen.
 - Screen actions such as tapping a visible control or sharing screen text.
 
 It does **not** read passwords, collect keystrokes, or send screen content off-device.
+
+## File sharing (`FileProvider`)
+
+Voice file sharing uses Android `FileProvider` (`res/xml/file_paths.xml`) to issue temporary `content://` read grants (`FLAG_GRANT_READ_URI_PERMISSION`) strictly to the chosen share target (WhatsApp, WhatsApp Business, Telegram, or system share sheet). Files are never uploaded automatically.
 
 ## Notification access
 
@@ -65,10 +70,9 @@ Notification content is not uploaded and is not persisted beyond the in-memory s
 - There is no cloud sync and no password recovery — a forgotten master PIN means the
   vault cannot be decrypted.
 
-## Voice authentication
+## Voice authentication & Extra Features
 
-Optional on-device voiceprint enrollment. The voiceprint is stored locally and compared
-once per app session. It is not a replacement for the device lock screen.
+Voice authentication, Jarvis App Lock (PIN / password / pattern), and the system lock-screen shortcut live under **Settings → EXTRA FEATURES** (`ExtraFeaturesActivity`). Voice authentication stores an optional on-device voiceprint locally and compares it once per app session; it is not a replacement for the device lock screen.
 
 ## Voice phone-unlock
 

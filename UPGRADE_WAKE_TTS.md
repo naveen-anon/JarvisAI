@@ -14,8 +14,9 @@ open all the time.
 | **OpenWakeWord** | “Hey Jarvis” | Primary, fully offline, bundled model |
 | **Porcupine** | “Jarvis” | Fallback; needs `PICOVOICE_ACCESS_KEY` |
 
-Continuous Google STT background wake is **disabled** by default. A configurable STT
-fallback exists but is opt-in.
+Continuous Google STT background wake is **disabled** by default. An opt-in **STT Wake Fallback** toggle exists in **Settings → Wake Word** for devices where the offline wake engine cannot start.
+
+For command recognition, `SpeechToText` uses the language selected in Settings (Auto / English / Hindi), automatically retries in the alternate locale (`en-IN` / `hi-IN`) if a phrase is not recognized, and enables Android 14+ on-device language switching. `IndicTransliterator` and `SpeechNormalizer` normalize Devanagari transcripts and Hinglish word order offline.
 
 ### Activation flow
 
@@ -49,22 +50,23 @@ refreshes its state when you return.
 
 ### Tuning tips
 
-- Prefer `en-IN` / `hi-IN` in the system speech settings for Indian accents.
+- Prefer `en-IN` / `hi-IN` in the system speech settings for Indian accents, or keep **Voice & Language** on **AUTO** in Jarvis Settings.
+- Use **Settings → Wake Word → CALIBRATE WAKE WORD** to tune the threshold between background noise and your voice, or enable **Wake only when screen on** to release the mic while the screen is locked.
 - Keep the phone within normal speaking distance.
 - If wake is unreliable, check that battery optimization is not killing the foreground
-  service.
+  service (**ALLOW BACKGROUND (BATTERY)**).
 
 ---
 
-## 2. Voice output — three-tier TTS chain
+## 2. Voice output — three-tier male TTS chain
 
-`TextToSpeechHelper` tries engines in order:
+`TextToSpeechHelper` tries engines in order and enforces **male voices** across both cloud and offline paths:
 
-1. **ElevenLabs** — cinematic human voice when online and `ELEVENLABS_API_KEY` is set.
-2. **Piper** — high-quality neural voice on-device (when the native stack is ready).
-3. **Android TTS** — universal offline fallback.
+1. **ElevenLabs** — cinematic male voice (`eleven_multilingual_v2`) when online and `ELEVENLABS_API_KEY` is set. Ships with 8 curated male presets (Daniel, Eldrin, George, Brian, Adam, Chris, Antoni, Josh), supports loading male voices from your ElevenLabs account (`/v1/voices`), and rejects female voice IDs.
+2. **Piper** — high-quality neural male voice on-device (when the native stack is ready).
+3. **Android TTS** — universal offline fallback, preferring male system voices and switching to a Hindi male voice when Hindi/Hinglish is selected.
 
-If a cloud request fails, JARVIS falls back automatically instead of going silent.
+If a cloud request fails, JARVIS falls back automatically instead of going silent. Pending call announcements are re-validated right before playback (`isStillValid`) so cold-init queuing never plays stale call notices.
 
 ### Voice settings
 
@@ -72,9 +74,8 @@ Available in **Settings** / by voice:
 
 - **Speed** — speak faster / slower.
 - **Pitch** — voice pitch.
-- **Voice type** — male / female preference.
-- **Cloud voice** — prefer ElevenLabs when online.
-- **Assistant language** — auto / English / Hindi.
+- **ElevenLabs Male Voice** — cloud voice toggle, built-in & account male voice picker, and **Test Male Voice**.
+- **Assistant language** — Auto / English / Hindi.
 - **Brief speech** — shorter spoken answers.
 
 Settings are re-read before every utterance, so changes apply immediately without an app

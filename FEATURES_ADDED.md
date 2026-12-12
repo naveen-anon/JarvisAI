@@ -14,6 +14,8 @@ When someone calls you on these apps, Jarvis speaks:
 | Snapchat | `com.snapchat.android` | ✅ | ✅ |
 | Phone (cellular) | Telephony | ✅ | — |
 
+Live ringing state (`isStillRinging()`) is re-checked right before speaking (including after cold TTS initialization), so answered or ended calls are never announced late.
+
 **Requirements**
 - Settings → **Notification access** → enable **Jarvis**
 - Settings toggles: announce app calls / voice / video (defaults ON)
@@ -36,13 +38,13 @@ Commands like `Whatsapp pe ashu ko sms kro …` no longer treat **“pe”** as 
 - `STT continuous wake` default is now **OFF**
 - Prefer OpenWakeWord + Low sensitivity
 
-## 5. Other unique ideas already in / strengthened
-- Siri-style wake orb + soft chime
-- Quiet hours (no wake / soft announce)
-- Offline-first brain for calls, SMS, WhatsApp, timers, volume
-- Notification summary: “what did I miss from WhatsApp”
-- Voice authentication gate (optional)
-- Armor / suit themes, focus mode, briefing / debrief
+## 5. Hinglish, TTS & Launcher Customization updates
+- **Devanagari & Hinglish brain** — `IndicTransliterator` + verb-final Hindi command reordering + fuzzy `ContactResolver` (honourific/relation aliases like “pita ji”) + bilingual `en-IN` / `hi-IN` STT retry.
+- **Reliable app launch via Accessibility** — routes app opens through `JarvisAccessibilityService` with honest failure guidance and pre-launch app-lock state handling.
+- **Male-only TTS + ElevenLabs picker** — enforces male voices across ElevenLabs (8 presets + `/v1/voices` account loader) and Android TTS (including Hindi male voices), configurable in **Settings → ElevenLabs Male Voice**.
+- **Extra Features screen** — `ExtraFeaturesActivity` groups Voice Authentication, Jarvis App Lock, and Lock Screen controls cleanly.
+- **51 launcher icons** — expanded `IconPickerActivity` with 30 new adaptive icons across **HUD**, **Sigil**, and **Guardian** packs (in addition to Original, Neon, and Wordmark).
+- **Core features strengthened** — Siri-style wake orb + soft chime, wake calibration & screen-on-only mic option, quiet hours, notification summaries, focus mode, briefing / debrief.
 
 ---
 

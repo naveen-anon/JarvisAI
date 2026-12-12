@@ -301,6 +301,61 @@ wake word sometimes doesn't activate. A single fixed threshold can't fit every v
 
 ---
 
+## 🇮🇳 Pass 15 — Hindi/Hinglish command parsing, fuzzy contacts & STT reliability
+
+- **Devanagari transliteration & verb-final Hindi order** (`IndicTransliterator`, `SpeechNormalizer`, `OfflineBrain`) — transliterates Devanagari transcripts and reorders verb-final Hindi phrases so commands like **“call pita ji”**, **“whatsapp kholo”**, and **“gaana chalao”** parse cleanly offline. Fixed unsafe substring ranges after speech normalization.
+- **Fuzzy contact resolution (`util/ContactResolver.kt`)** — resolves contacts with honourific/relation aliases (e.g., “pita ji”, “mummy”) and spoken numbers.
+- **Graceful phone permission handling (`CommandExecutor`, `MainActivity`, `SettingsActivity`)** — checks `CALL_PHONE`, `READ_CONTACTS`, and `SEND_SMS` at runtime and falls back to the dialer or SMS composer instead of throwing. Phone permissions are requested at startup and exposed in Settings.
+- **Explicit, idempotent flashlight** — separate on/off handling instead of blind toggling.
+- **Cleaner cloud fallback (`GeminiClient`)** — skips cloud parsing when no Gemini key is configured and suppresses raw API error replies.
+- **Bilingual STT reliability (`SpeechToText.kt`, `AssistantForegroundService.kt`)** — uses the Settings language preference, automatically retries recognition in the alternate locale (`en-IN` / `hi-IN`), enables Android 14+ on-device language switching, and adds an optional **STT Wake Fallback** toggle in Settings.
+
+---
+
+## 🚀 Pass 16 — Reliable app launches via Accessibility & Hinglish polish
+
+- **Accessibility-backed app launch (`JarvisAccessibilityService`, `CommandExecutor`)** — routes app launches through the system-bound Accessibility Service so Android 10+ background-activity restrictions no longer silently swallow them (fixing Jarvis saying “Opening X” without opening anything). Provides honest guidance when overlay, accessibility, or permissions are missing, and marks the app-lock session unlocked before launch to prevent a PIN race.
+- **Smarter app label matching** — strips trailing “app” / “application” tokens when matching installed apps.
+- **Settings shortcut** — added **ACCESSIBILITY SERVICE (RELIABLE APP LAUNCH)** in Settings.
+- **Language-aware Android TTS (`TextToSpeechHelper`)** — selects a Hindi voice when Hindi/Hinglish is configured.
+- **Expanded Hinglish synonyms** — added Hindi/Hinglish synonyms for date, time, battery, flashlight, Wi-Fi, Bluetooth, contacts, photos, and help; fixed bare “date” queries and added Hinglish examples to built-in help.
+
+---
+
+## 🔐 Pass 17 — Extra Features screen, ringing-validity call check & TTS queuing guard
+
+- **Dedicated Extra Features screen (`settings/ExtraFeaturesActivity.kt`)** — moved Voice Authentication, Jarvis App Lock (PIN/password/pattern), and the system Lock Screen shortcut out of `SettingsActivity` into a dedicated **EXTRA FEATURES** screen so main Settings stays focused on voice, wake, and language controls.
+- **Live ringing validity check (`AssistantForegroundService`, `TextToSpeechHelper`)** — `announceIncomingCall()` now re-checks `isStillRinging()` both before committing and right at TTS playback time (via `speak(text, isStillValid)`), dropping stale call announcements if the call was already answered or ended while TTS was cold-initializing. Also retries briefly when a listen-cycle is active instead of dropping immediately.
+- **Preserved ElevenLabs voice preference** — kept user ElevenLabs voice settings intact across TTS updates.
+
+---
+
+## 📎 Pass 18 — Voice file sharing, multi-app call announcements & Hinglish WhatsApp fix
+
+- **Voice file sharing (`OfflineBrain`, `CommandExecutor`, `FileFinder`, `res/xml/file_paths.xml`)** — added `share_file` command (e.g. *“whatsapp pe Ashu ko file send karo report.pdf”*, *“Ashu ko ye apk bhejo Jarvis.apk”*, *“share photo.jpg on WhatsApp”*). Uses `FileProvider` `content://` URIs and expanded `FileFinder` extensions (`pdf`, `apk`, `zip`, `rar`, `7z`, `doc/docx`, `xls/xlsx`, `ppt/pptx`, images, media, code) to open WhatsApp, WhatsApp Business, Telegram, or the system share sheet with the file attached.
+- **Multi-app incoming call announcements (`JarvisNotificationListener`, `SettingsManager`)** — expanded call announcements beyond phone & WhatsApp to **WhatsApp Business**, **Telegram / Telegram X**, **Instagram**, and **Snapchat** (voice and video), with `announce_app_calls`, `announce_voice_calls`, and `announce_video_calls` toggles.
+- **Hinglish WhatsApp particle fix** — ensured commands like *“Whatsapp pe Ashu ko sms kro …”* never treat **“pe”** as the contact name.
+- **Lower false-wake default** — `stt_continuous_wake` now defaults to **OFF**.
+
+---
+
+## 🎙️ Pass 19 — Male-only ElevenLabs & Android TTS + Settings voice selector
+
+- **Strict male voice enforcement (`ElevenLabsTtsClient`, `TextToSpeechHelper`)** — JARVIS now strictly uses male voices across cloud and offline TTS. `ElevenLabsTtsClient` blocks known female voice IDs, includes 8 curated male presets (**Daniel**, **Eldrin**, **George**, **Brian**, **Adam**, **Chris**, **Antoni**, **Josh**), and filters `/v1/voices` account voices to male entries only. `TextToSpeechHelper` scores and selects male English and Hindi system voices while rejecting female voice tokens.
+- **Settings → ElevenLabs Male Voice (`SettingsActivity`)** — added cloud voice toggle, built-in & account male voice picker, **Load My ElevenLabs Male Voices**, and **Test Male Voice**; removed the old male/female voice-type toggle.
+
+---
+
+## 🎨 Pass 20 — 51 launcher icons (HUD, Sigil & Guardian packs)
+
+- **30 new adaptive launcher icons (`AppIconManager`, `IconPickerActivity`, `AndroidManifest.xml`)** — expanded the switchable icon collection from 21 to **51** launcher icons by adding three 10-icon packs:
+  - **HUD Pack** (`21–30`): Atom Orbit, Neural Split, Iron Helmet, Cyber Cube, Sound Sphere, Shield Grid, Cyber Eye, World Link, Radar Core, Robo Pal.
+  - **Sigil Pack** (`31–40`): Liquid Vortex, Chrome Ring, Circuit Profile, Comet Blade, Holo Pedestal, Crystal Prism, Saturn Orbit, Phantom Hood, Fingerprint ID, Royal Crest.
+  - **Guardian Pack** (`41–50`): Cyber Muse, Swift Comet, Globe Array, Robo Assist, Night Hood, Voice Pulse, Lockshield, Mind Circuit, Ringed World, Winged Crown.
+- Updated `IconPickerActivity` and `SettingsActivity` (“Pick any of 51 launcher icons”).
+
+---
+
 ## 📝 Documentation catch-up — previously undocumented features
 
 README and the website were updated to catch up with features that had landed in code

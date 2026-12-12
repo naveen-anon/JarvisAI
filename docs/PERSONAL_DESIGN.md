@@ -46,13 +46,14 @@ TextToSpeechHelper (ElevenLabs → Piper → Android TTS)
 ## Priorities
 
 ### P0 — must always work
-- Open apps (WhatsApp Business ≠ Messenger).
-- Call / SMS / WhatsApp message with contact resolution.
+- Open apps reliably via Accessibility (`JarvisAccessibilityService`, avoiding Android 10+ background-launch blocks; WhatsApp Business ≠ Messenger).
+- Call / SMS / WhatsApp / Telegram with fuzzy `ContactResolver` (honourifics & relation aliases) and runtime permission dialer/composer fallbacks.
+- Voice file sharing (`FileFinder` + `FileProvider`) to WhatsApp, Telegram, or share sheet.
 - Play on Spotify / YouTube Music / YouTube.
 - Web search.
 - Alarm, timer, volume, briefing.
 - Reminders and notes.
-- Wake word + floating orb.
+- Wake word + floating orb + wake calibration + screen-on-only mic option.
 
 ### P1 — intelligence layer
 - Vision: OCR, objects, faces, barcodes, scene analysis, face identity.
@@ -64,8 +65,9 @@ TextToSpeechHelper (ElevenLabs → Piper → Android TTS)
 - Macros and multi-step agent commands.
 
 ### P2 — delight and trust
-- Voice authentication and password vault.
-- Personalisation — switchable launcher icon (21 options) from Settings.
+- Voice authentication and password vault (Voice Auth & App Lock in **Extra Features**).
+- Personalisation — switchable launcher icon (**51 options** across Original, Neon, Wordmark, HUD, Sigil & Guardian packs) from Settings, plus male-only ElevenLabs / Android TTS voice selection.
+- Multi-app incoming call announcements (Phone, WhatsApp, WhatsApp Business, Telegram, Instagram, Snapchat) with live ringing validity checks.
 - Security posture report.
 - Proactive low-battery and calendar alerts.
 - Auto-learn and smart suggestions.

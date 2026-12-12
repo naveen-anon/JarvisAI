@@ -33,11 +33,11 @@ Everything below is implemented in the app. Features are grouped by area.
   - Stricter thresholds + debounce for fewer false triggers.
 - **Soft / quiet voice mode** — longer end-of-speech silence and multi-candidate
   transcripts so whispers and low-volume speech aren't cut off.
-- **Bilingual understanding** — English and romanized Hindi / Hinglish word order.
+- **Bilingual understanding (English + Hindi / Hinglish)** — Devanagari transliteration (`IndicTransliterator`), verb-final Hindi command reordering (e.g. “pita ji ko call karo”, “whatsapp kholo”, “gaana chalao”), automatic STT retry in the alternate locale (`en-IN` / `hi-IN`), and Android 14+ on-device language switching.
 - **Manual listening** — tap the mic, use the notification action, the widget, or the
   lock-screen quick action.
-- **Configurable** — wake toggle, background listening, continuous-STT fallback and
-  quiet hours are all in Settings.
+- **Configurable** — wake toggle, background listening, opt-in **STT wake fallback**
+  (off by default), and quiet hours are all in Settings.
 - **Wake status + tuning (Settings → Wake Word)** — a live status line (ARMED / mic
   permission missing / engine failed + reason), **WAKE SENSITIVITY** (High 0.20 / Medium
   0.30 default / Low 0.45), **RESTART WAKE WORD**, and an **ALLOW BACKGROUND (BATTERY)**
@@ -58,12 +58,11 @@ Everything below is implemented in the app. Features are grouped by area.
 
 ## 🗣️ Voice output & personality
 
-- **Three-tier TTS chain**
-  1. **ElevenLabs** — cinematic human voice when online and the key is configured.
-  2. **Piper** — high-quality neural voice on-device.
-  3. **Android TTS** — universal offline fallback.
-- **Voice controls** — speed, pitch, voice type, cloud-voice preference, assistant
-  language, and a **brief speech** mode for short answers.
+- **Three-tier TTS chain (strictly male voice)**
+  1. **ElevenLabs** — cinematic male voice when online and the key is configured (`eleven_multilingual_v2`). Includes 8 curated male presets (Daniel, Eldrin, George, Brian, Adam, Chris, Antoni, Josh) plus fetching male voices from your ElevenLabs account (`/v1/voices`), rejecting female voice IDs.
+  2. **Piper** — high-quality neural male voice on-device.
+  3. **Android TTS** — universal offline fallback, preferring male system voices and switching to a Hindi male voice when Hindi/Hinglish is selected.
+- **Voice controls** — speed, pitch, ElevenLabs cloud-voice toggle & male voice selector (Settings → **ElevenLabs Male Voice**), assistant language (Auto / English / Hindi), and a **brief speech** mode for short answers.
 - **State-aware delivery** — the HUD and orb reflect idle / listening / thinking /
   executing / speaking / done / error.
 - **Spoken error handling** — permission and network failures become short spoken
@@ -75,15 +74,19 @@ Everything below is implemented in the app. Features are grouped by area.
 
 ## 🧠 AI brain (offline first, cloud optional)
 
-Pipeline: **Wake → STT → SpeechNormalizer → OfflineBrain → OnDevice NLU →
+Pipeline: **Wake → STT → IndicTransliterator / SpeechNormalizer → OfflineBrain → OnDevice NLU →
 Cloud LLM (if needed) → CommandExecutor → TTS**
 
 - **OfflineBrain** — a large deterministic rule engine covering apps, calls, SMS,
-  WhatsApp, Telegram, settings, media, alarms, reminders, memory, vision, screen,
-  notifications, security and small talk.
+  WhatsApp, Telegram, file sharing, settings, media, alarms, reminders, memory, vision,
+  screen, notifications, security and small talk.
+- **Hinglish & Devanagari normalization** — `IndicTransliterator` and `SpeechNormalizer`
+  normalize Devanagari scripts, reorder verb-final Hindi phrases, and strip trailing
+  “app”/“application” labels so offline matching works reliably.
 - **On-device NLU** — local intent parsing for phrases the rules don't match exactly.
 - **Cloud fallback**
-  - **Gemini** (`GEMINI_API_KEY`) for general conversation.
+  - **Gemini** (`GEMINI_API_KEY`) for general conversation (skipped when no key is
+    configured; raw API error payloads are suppressed in favour of clean spoken fallbacks).
   - **Groq** (`GROQ_API_KEY`, OpenAI-compatible, fast free tier) as the alternate brain.
   - **JarvisReplyRouter** decides between offline command, LLM reply and graceful
     fallback.
@@ -104,13 +107,13 @@ Cloud LLM (if needed) → CommandExecutor → TTS**
 
 | Capability | Example commands |
 |---|---|
-| Open any installed app | “open camera”, “whatsapp kholo”, “open YouTube” |
+| Open any installed app | “open camera”, “whatsapp kholo”, “open YouTube” (routed via Accessibility to bypass Android 10+ background-launch blocks) |
 | Search / launch inside an app | “open Flipkart and search watches under 500” |
 | Close an app | “close WhatsApp”, “camera band karo” |
 | Clear recent apps | “clear recents”, “clear recent apps” |
 | Uninstall / install | “uninstall Instagram”, “install Spotify” |
 | Wi-Fi / Bluetooth / Airplane | “wifi on”, “bluetooth off”, “airplane mode” |
-| Torch / flashlight | “torch jalao”, “flashlight off” |
+| Torch / flashlight | “torch jalao”, “flashlight off” (explicit & idempotent on/off) |
 | Volume | “volume up”, “awaaz kam”, “mute”, “max volume” |
 | Media control | “play music”, “pause song”, “next song”, “previous track” |
 | Alarms & timers | “set alarm for 7:30”, “5 minute ka timer laga do” |
@@ -124,17 +127,17 @@ Cloud LLM (if needed) → CommandExecutor → TTS**
 
 ## 📞 Calls, SMS & messaging
 
-- **Phone calls** — “call mom”, “priya ko call karo”, “dial 98765 43210”.
+- **Phone calls** — “call mom”, “priya ko call karo”, “call pita ji”, “dial 98765 43210”. Checks `CALL_PHONE` / `READ_CONTACTS` / `SEND_SMS` at runtime and falls back cleanly to the dialer or SMS composer instead of crashing.
 - **App calls** — voice or video calls through WhatsApp and other apps.
 - **WhatsApp voice / video call** — “whatsapp call Priya”, “video call mummy on whatsapp”.
 - **SMS** — “text John saying I'm on my way”, “mummy ko sms bhejo”.
 - **WhatsApp messages** — opens the chat with the contact and the message **pre-filled**;
-  you tap Send once (Android does not allow silent sending).
+  you tap Send once (Android does not allow silent sending). Hinglish phrasing like
+  “whatsapp pe Ashu ko sms kro hello” parses cleanly without treating “pe” as the contact.
 - **Telegram messages** — same pre-filled-chat flow.
-- **Contact resolution** — names are looked up in the phone book; 10-digit numbers are
-  treated as India (`+91`) when building `wa.me` links.
-- **Incoming-call announcements** — optional spoken notice for phone calls, WhatsApp
-  voice calls and WhatsApp video calls.
+- **Voice file sharing** — “whatsapp pe Ashu ko file send karo report.pdf”, “Ashu ko ye apk bhejo Jarvis.apk”, “share photo.jpg on WhatsApp”, “send invoice.pdf to Rahul on Telegram”. `FileFinder` locates the file on storage (supporting documents, APKs, archives, images, media, and code files) and shares a `FileProvider` `content://` URI to WhatsApp, WhatsApp Business, Telegram, or the system share sheet.
+- **Contact resolution** — fuzzy `ContactResolver` with honourific/relation aliases (e.g., “pita ji”, “mummy”) and spoken numbers; 10-digit numbers are treated as India (`+91`) when building `wa.me` links.
+- **Multi-app incoming call announcements** — optional spoken announcements for cellular phone calls, **WhatsApp**, **WhatsApp Business**, **Telegram / Telegram X**, **Instagram**, and **Snapchat** (voice and video calls). Live ringing state (`isStillRinging()`) is re-checked right before speaking (including after cold TTS init) so already-answered or ended calls aren't announced late.
 - **Call history screen** — recent calls with quick call-back actions.
 - **Search your messages** — “search SMS for OTP”, “messages from Priya”.
 
@@ -171,7 +174,7 @@ Cloud LLM (if needed) → CommandExecutor → TTS**
 - **Email an address from the screen** — “email this address”.
 - **Open a link from the screen** — “open this link”.
 - **Clipboard** — “read clipboard”, “open clipboard link”.
-- **File finder** — locate and read a named file on storage.
+- **File finder & sharing** — locate, read, or share named files on storage (`pdf`, `apk`, `zip`, `doc/docx`, `xls/xlsx`, `ppt/pptx`, images, media, and code files).
 - **Text rewriting** — “rewrite this”, “make it formal”, “make it shorter”.
 
 > Accessibility is optional. Screen features degrade gracefully with a spoken
@@ -286,18 +289,22 @@ Cloud LLM (if needed) → CommandExecutor → TTS**
 
 ## 🎭 Customization
 
-- **Switchable app icon** — pick any of **21 launcher icons** (the original plus a 20-icon
-  neon “J” pack: helmet, chrome J, voice mic, robo buddy, neural brain, shadow hacker,
-  orbit, fingerprint, crown, neon J, and “JARVIS” wordmark variants).
-  - Open **Settings → APP ICON** — it opens its own full-screen picker (Original, Neon pack,
-    Wordmark pack, with names). Tap an icon to apply; the active one is outlined in cyan.
+- **Switchable app icon** — pick any of **51 launcher icons** across 6 packs:
+  - **Original** (default)
+  - **Neon pack** (10 icons)
+  - **Wordmark pack** (10 icons)
+  - **HUD pack** (10 icons: Atom Orbit, Neural Split, Iron Helmet, Cyber Cube, Sound Sphere, Shield Grid, Cyber Eye, World Link, Radar Core, Robo Pal)
+  - **Sigil pack** (10 icons: Liquid Vortex, Chrome Ring, Circuit Profile, Comet Blade, Holo Pedestal, Crystal Prism, Saturn Orbit, Phantom Hood, Fingerprint ID, Royal Crest)
+  - **Guardian pack** (10 icons: Cyber Muse, Swift Comet, Globe Array, Robo Assist, Night Hood, Voice Pulse, Lockshield, Mind Circuit, Ringed World, Winged Crown)
+  - Open **Settings → APP ICON** — it opens `IconPickerActivity`. Tap an icon to apply; the active one is outlined in cyan.
   - Implemented with one manifest `<activity-alias>` per icon (all pointing at
     `MainActivity`); `AppIconManager` enables the chosen alias and disables the rest, so
     the app never disappears from the launcher. No extra permission is needed.
   - Icons are adaptive (dark `#05060B` background + art foreground). Some launchers take a
     few seconds to refresh, and a few drop the home-screen shortcut when the icon changes.
-- **Voice & identity** — speed, pitch, voice type, assistant language and your name
-  (used for sir / ma'am greetings) are all in Settings.
+- **Voice & identity** — speed, male ElevenLabs voice selection, cloud voice toggle,
+  assistant language (Auto / English / Hindi), and your name (used for sir / ma'am
+  greetings) are all in Settings.
 
 ---
 
@@ -311,19 +318,19 @@ Cloud LLM (if needed) → CommandExecutor → TTS**
 
 ---
 
-## ⚙️ Settings (all in one screen)
+## ⚙️ Settings & Extra Features
 
-- Wake word on/off, floating overlay permission helper, background listening.
-- Voice speed slider, voice type, cloud voice preference, assistant language.
-- Your name (used for greetings and sir / ma'am).
-- Remembered note viewer + clear.
-- Voice authentication: enroll, toggle, reset.
-- Jarvis app lock: set password, set pattern path, set/change/clear app PIN, lock-screen
-  settings.
-- Usage Stats and Send Feedback shortcuts.
-- **App Icon** — choose one of 21 launcher icons.
-- Quiet hours, proactive alerts, announcement toggles, brief speech and system mode via
-  `SettingsManager` (some exposed in dedicated screens).
+- **Main Settings (`SettingsActivity`)**
+  - Wake word on/off, **STT Wake Fallback** toggle (default OFF), live wake status + sensitivity tuning, **Calibrate Wake Word**, **Wake only when screen on**, **Restart Wake Word**, **Allow Background (Battery)**, and **Siri Wake Overlay** helper.
+  - **Voice & Language**: Assistant language (Auto / English / Hindi), **Phone Permissions** (Call / Contacts / SMS) shortcut & live status, and **Accessibility Service** shortcut for reliable app launching.
+  - **Voice Speed** slider.
+  - **ElevenLabs Male Voice**: cloud voice toggle, built-in male voice presets, **Load My ElevenLabs Male Voices** (fetches male voices from your account), and **Test Male Voice**.
+  - **Your Name** (used for greetings and sir / ma'am) & **Remembered Note** viewer + clear.
+  - Shortcuts to **Usage Stats**, **Send Feedback**, **App Icon** (51 launcher icons), and **Extra Features**.
+- **Extra Features (`ExtraFeaturesActivity`, via Settings → EXTRA FEATURES)**
+  - **Voice authentication**: enroll, toggle, and reset your on-device voiceprint.
+  - **Jarvis app lock**: set password, set pattern path, set/change/clear app PIN, and system lock-screen settings shortcut.
+- Quiet hours, proactive alerts, multi-app call-announcement toggles (WhatsApp, Telegram, Instagram, Snapchat), brief speech and system mode via `SettingsManager`.
 
 ---
 
@@ -392,9 +399,10 @@ JarvisAI/
 │   ├── accessibility/JarvisAccessibilityService.kt
 │   ├── ui/compose/                         # Siri HUD, Modules sheet, screens
 │   ├── ui/                                 # Siri wake overlay, HUD views
-│   ├── settings/                           # Settings, Stats, Feedback
-│   ├── util/                               # Reminders, macros, briefing, news, AppIconManager, …
+│   ├── settings/                           # Settings, ExtraFeatures, IconPicker, WakeCalibration, Stats, Feedback
+│   ├── util/                               # Reminders, macros, briefing, news, ContactResolver, IndicTransliterator, AppIconManager, …
 │   └── widget/                             # Home-screen widget
+├── app/src/main/res/xml/file_paths.xml     # FileProvider paths for voice file sharing
 ├── jarvis-backend/                         # Cloudflare Worker + KV
 ├── docs/                                   # Static landing page + design notes
 ├── tools/                                  # Helper scripts
@@ -500,6 +508,7 @@ Optional services enabled manually:
 | Messages | “text John saying I'm late”, “mummy ko sms bhejo” |
 | WhatsApp | “whatsapp pe Priya ko message bhejo ki aa raha hoon” |
 | Telegram | “telegram pe Priya ko sms kro hello” |
+| File share | “whatsapp pe Ashu ko file send karo report.pdf”, “share photo.jpg on WhatsApp” |
 | Device | “torch jalao”, “wifi off”, “volume up”, “mute” |
 | Music | “play music”, “next song”, “pause song” |
 | Time | “what time is it”, “what's the date”, “battery level” |
