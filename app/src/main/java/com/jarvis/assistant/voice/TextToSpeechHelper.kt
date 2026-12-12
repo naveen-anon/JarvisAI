@@ -141,19 +141,46 @@ class TextToSpeechHelper(context: Context) {
     private fun configureAndroidVoice() {
         val tts = androidTts ?: return
         try {
-            // Prefer UK English male-ish system voice when available
-            tts.language = Locale.UK
+            val pref = try {
+                settings.getAssistantLanguage().lowercase(Locale.ROOT)
+            } catch (_: Exception) {
+                "auto"
+            }
+            val wantsHindi = pref.startsWith("hi") ||
+                pref.contains("hindi") ||
+                pref.contains("hinglish")
             val voices = try { tts.voices } catch (_: Exception) { null }
-            if (voices != null) {
-                val male = voices.firstOrNull { v ->
-                    val n = v.name.lowercase()
-                    (n.contains("male") || n.contains("gb") || n.contains("uk") || n.contains("en-gb")) &&
-                        !n.contains("female") &&
-                        v.locale.language == "en"
-                } ?: voices.firstOrNull {
-                    it.locale.language == "en" && !it.name.lowercase().contains("female")
+
+            var appliedHindi = false
+            if (wantsHindi) {
+                val hindi = voices?.firstOrNull {
+                    it.locale.language == "hi" && !it.isNetworkConnectionRequired
+                } ?: voices?.firstOrNull { it.locale.language == "hi" }
+                if (hindi != null) {
+                    tts.voice = hindi
+                    tts.language = hindi.locale
+                    appliedHindi = true
+                } else {
+                    val status = tts.setLanguage(Locale("hi", "IN"))
+                    appliedHindi = status != TextToSpeech.LANG_MISSING_DATA &&
+                        status != TextToSpeech.LANG_NOT_SUPPORTED
                 }
-                if (male != null) tts.voice = male
+            }
+
+            if (!appliedHindi) {
+                // Default JARVIS voice: UK English, prefer a male-ish system voice.
+                tts.language = Locale.UK
+                if (voices != null) {
+                    val male = voices.firstOrNull { v ->
+                        val n = v.name.lowercase()
+                        (n.contains("male") || n.contains("gb") || n.contains("uk") || n.contains("en-gb")) &&
+                            !n.contains("female") &&
+                            v.locale.language == "en"
+                    } ?: voices.firstOrNull {
+                        it.locale.language == "en" && !it.name.lowercase().contains("female")
+                    }
+                    if (male != null) tts.voice = male
+                }
             }
             val speed = settings.getVoiceSpeed().coerceIn(0.7f, 1.4f)
             val pitch = settings.getVoicePitch().coerceIn(0.8f, 1.2f)

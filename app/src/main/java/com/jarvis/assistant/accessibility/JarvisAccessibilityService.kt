@@ -58,6 +58,32 @@ class JarvisAccessibilityService : AccessibilityService() {
     }
 
     /**
+     * Launch an installed app's main screen.
+     *
+     * An AccessibilityService is bound by the system, which exempts it from Android
+     * 10+ background-activity-launch restrictions. Normal background services can be
+     * silently blocked when they call startActivity(), which showed up as Jarvis
+     * saying "Opening X" while nothing appeared. Routing the launch through here when
+     * the service is connected makes app opening reliable.
+     */
+    fun launchPackage(pkg: String): Boolean {
+        val launch = packageManager.getLaunchIntentForPackage(pkg) ?: return false
+        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+        return launchIntent(launch)
+    }
+
+    /** Launch an arbitrary intent from a system-bound service (background-launch exempt). */
+    fun launchIntent(intent: Intent): Boolean {
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+        return try {
+            startActivity(intent)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    /**
      * Open Recents, then try to tap a "Clear all" style control (OEM-dependent labels).
      * Returns a short status string for TTS.
      */

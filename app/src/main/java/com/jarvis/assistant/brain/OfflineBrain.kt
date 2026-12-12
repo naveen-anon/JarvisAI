@@ -533,7 +533,9 @@ class OfflineBrain(
         if (containsAny(cmd, "what time", "current time", "time now") || cmd == "time") {
             return "The time is ${timeFormat().format(Date())}, sir."
         }
-        if (containsAny(cmd, "what date", "today's date", "what day is it", "current date", "what day")) {
+        if (containsAny(cmd, "what date", "today's date", "what day is it", "current date", "what day") ||
+            cmd == "date" || cmd == "today"
+        ) {
             return "Today is ${dateFormat().format(Date())}, sir."
         }
         if (containsAny(cmd, "battery", "charge left", "battery level", "battery percentage")) {
@@ -718,13 +720,15 @@ class OfflineBrain(
         if (containsAny(cmd, "what can you do", "help me", "list commands", "your capabilities", "voice commands") || cmd == "help") {
             return "Voice commands, sir: Hey Jarvis, then say — " +
                    "open or close apps, install or uninstall, clear recents, " +
-                   "call or WhatsApp message someone, volume up down mute, play pause next song, " +
-                   "flashlight wifi bluetooth, set timer or alarm, " +
+                   "call or WhatsApp message someone (\"call Pita ji\"), volume up down mute, " +
+                   "play pause next song, flashlight wifi bluetooth, set timer or alarm, " +
                    "what's on my screen, share screen, save this number, " +
                    "what did I miss from WhatsApp, search SMS photos or mail, " +
                    "schedule a meeting, rewrite this text, briefing, security report, " +
                    "go to home screen, take a screenshot, where am I, " +
                    "and multi-step: open Chrome and then play music. " +
+                   "Hindi/Hinglish bhi chalega — \"WhatsApp kholo\", \"gaana chalao\", " +
+                   "\"battery kitni hai\", \"aaj ki tareekh\". " +
                    "After I answer you can follow up without saying Hey Jarvis again."
         }
 

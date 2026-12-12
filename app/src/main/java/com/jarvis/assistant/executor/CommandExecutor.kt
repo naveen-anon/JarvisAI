@@ -307,6 +307,9 @@ class CommandExecutor(private val context: Context) {
     private fun openApp(appName: String?): String {
         if (appName.isNullOrBlank()) return "Which application should I open, sir?"
         val q = appName.trim().lowercase()
+            .removeSuffix(" app")
+            .removeSuffix(" application")
+            .trim()
         val pm = context.packageManager
 
         val aliases = linkedMapOf(
@@ -363,13 +366,7 @@ class CommandExecutor(private val context: Context) {
                 (!key.contains(" ") && q == key)
             ) {
                 for (pkg in packages) {
-                    val launch = pm.getLaunchIntentForPackage(pkg)
-                    if (launch != null) {
-                        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        context.startActivity(launch)
-                        try {
-                            com.jarvis.assistant.security.AppLockManager(context).markSessionUnlocked(pkg)
-                        } catch (_: Exception) {}
+                    if (startApp(pkg)) {
                         return "Opening $appName."
                     }
                 }
@@ -378,21 +375,17 @@ class CommandExecutor(private val context: Context) {
 
         // Browser fallback if Chrome package missing / restricted
         if (q.contains("chrome") || q.contains("browser")) {
-            try {
-                val view = Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.google.com")).apply {
-                    addCategory(Intent.CATEGORY_BROWSABLE)
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                context.startActivity(view)
-                return "Opening browser."
-            } catch (_: Exception) {}
+            val view = Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.google.com")).apply {
+                addCategory(Intent.CATEGORY_BROWSABLE)
+            }
+            if (startIntent(view)) return "Opening browser."
         }
 
         val apps = pm.getInstalledApplications(0)
         val labeled = apps.map { app -> pm.getApplicationLabel(app).toString() to app }
-        val exact = labeled.firstOrNull { it.first.equals(appName.trim(), ignoreCase = true) }
+        val exact = labeled.firstOrNull { it.first.equals(q, ignoreCase = true) }
         val wantBusiness = q.contains("business")
-        val containsList = labeled.filter { it.first.contains(appName.trim(), ignoreCase = true) }
+        val containsList = labeled.filter { it.first.contains(q, ignoreCase = true) }
         val contains = if (wantBusiness) {
             containsList.filter {
                 it.first.contains("business", ignoreCase = true) ||
@@ -405,18 +398,66 @@ class CommandExecutor(private val context: Context) {
         }
         val match = exact?.second ?: contains?.second
         if (match != null) {
-            val launchIntent = pm.getLaunchIntentForPackage(match.packageName)
-            if (launchIntent != null) {
-                launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                context.startActivity(launchIntent)
-                try {
-                    com.jarvis.assistant.security.AppLockManager(context).markSessionUnlocked(match.packageName)
-                } catch (_: Exception) {}
-                return "Opening ${pm.getApplicationLabel(match)}."
+            val label = pm.getApplicationLabel(match).toString()
+            return if (startApp(match.packageName)) {
+                "Opening $label."
+            } else {
+                launchFailedMessage(label)
             }
-            return "Can't launch $appName."
         }
         return "I couldn't find $appName installed."
+    }
+
+    /**
+     * Launches [pkg] reliably from a background service.
+     *
+     * Android 10+ can silently block `startActivity()` from a background service
+     * (returning normally but never showing the app), which is why Jarvis sometimes
+     * said "Opening X" without opening anything. We route through the Accessibility
+     * Service when it is connected (system-bound services are exempt), then fall back
+     * to a normal start and report an honest result.
+     */
+    private fun startApp(pkg: String): Boolean {
+        val launch = try {
+            context.packageManager.getLaunchIntentForPackage(pkg)
+        } catch (_: Exception) {
+            null
+        } ?: return false
+        // Mark before launching: AppLock's accessibility hook can fire as soon as the
+        // target window appears, and would otherwise race this call with a PIN screen.
+        try {
+            AppLockManager(context).markSessionUnlocked(pkg)
+        } catch (_: Exception) {}
+        return startIntent(launch)
+    }
+
+    /** Start any intent, preferring the system-bound Accessibility Service. */
+    private fun startIntent(intent: Intent): Boolean {
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+        val accessibility = try {
+            com.jarvis.assistant.accessibility.JarvisAccessibilityService.instance
+        } catch (_: Exception) {
+            null
+        }
+        if (accessibility?.launchIntent(intent) == true) return true
+        return try {
+            context.startActivity(intent)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun launchFailedMessage(label: String): String = when {
+        !Settings.canDrawOverlays(context) ->
+            "I couldn't open $label, sir. Allow \"Display over other apps\" in Jarvis " +
+                "Settings so I can launch apps from the background."
+        com.jarvis.assistant.accessibility.JarvisAccessibilityService.instance == null ->
+            "$label didn't launch, sir. Enable Jarvis in Accessibility settings so I can " +
+                "open apps reliably while running in the background."
+        else ->
+            "I sent the launch for $label, sir, but Android kept it in the background. " +
+                "Tap the app icon directly if it doesn't appear."
     }
 
     /**
@@ -789,14 +830,8 @@ private fun setAlarm(target: String?): String {
         val pm = context.packageManager
 
         fun tryStart(i: Intent): Boolean {
-            return try {
-                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                if (i.resolveActivity(pm) == null) return false
-                context.startActivity(i)
-                true
-            } catch (_: Exception) {
-                false
-            }
+            if (i.resolveActivity(pm) == null) return false
+            return startIntent(i)
         }
 
         when {

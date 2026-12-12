@@ -450,6 +450,19 @@ class SettingsActivity : AppCompatActivity() {
             val permView = bodyText(phonePermissionSummary())
             phonePermissionsText = permView
             addView(permView)
+
+            addView(hudButton("ACCESSIBILITY SERVICE (RELIABLE APP LAUNCH)") {
+                try {
+                    startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                } catch (_: Exception) {
+                    toast("Open system Settings → Accessibility → Jarvis.")
+                }
+            })
+            addView(bodyText(
+                "Turn on Jarvis under Accessibility. Android otherwise blocks background " +
+                "app launches, which made Jarvis say \"Opening…\" without opening anything. " +
+                "It also powers Recents clearing and WhatsApp auto-send."
+            ))
         })
 
         root.addView(sectionCard {
