@@ -1,21 +1,25 @@
 package com.jarvis.assistant.executor
 
+import android.Manifest
 import android.app.SearchManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.media.AudioManager
 import android.net.Uri
 import android.provider.AlarmClock
 import android.provider.MediaStore
-import android.provider.ContactsContract
 import android.provider.Settings
 import android.telephony.SmsManager
 import android.view.KeyEvent
+import androidx.core.content.ContextCompat
 import com.jarvis.assistant.model.ActionType
 import com.jarvis.assistant.model.AssistantCommand
 import com.jarvis.assistant.security.AppLockManager
 import com.jarvis.assistant.vision.VisionActivity
+import com.jarvis.assistant.util.ContactResolver
 import com.jarvis.assistant.util.MessagingHelper
 import com.jarvis.assistant.accessibility.JarvisAccessibilityService
 
@@ -150,7 +154,13 @@ class CommandExecutor(private val context: Context) {
     private fun whatsappCall(name: String?, video: Boolean): String {
         if (name.isNullOrBlank()) return "Whom should I call on WhatsApp, sir?"
         val number = lookupContactNumber(name)
-            ?: return "I couldn't find a number for $name, sir."
+            ?: return if (!hasPermission(Manifest.permission.READ_CONTACTS) &&
+                name.filter { it.isDigit() }.length < 5
+            ) {
+                "Contacts permission is off, sir. Enable it in Jarvis → Settings → Phone permissions."
+            } else {
+                "I couldn't find a number for $name, sir."
+            }
         val digits = number.filter { it.isDigit() }
         if (digits.length < 8) return "Number for $name looks invalid, sir."
         val phone = if (digits.length == 10) "91$digits" else digits
@@ -313,6 +323,20 @@ class CommandExecutor(private val context: Context) {
             "maps" to listOf("com.google.android.apps.maps"),
             "google maps" to listOf("com.google.android.apps.maps"),
             "settings" to listOf("com.android.settings"),
+            "dialer" to listOf(
+                "com.google.android.dialer",
+                "com.android.dialer",
+                "com.samsung.android.dialer",
+                "com.oneplus.dialer",
+                "com.coloros.phone"
+            ),
+            "phone" to listOf(
+                "com.google.android.dialer",
+                "com.android.dialer",
+                "com.samsung.android.dialer",
+                "com.oneplus.dialer",
+                "com.coloros.phone"
+            ),
             "clock" to listOf(
                 "com.google.android.deskclock",
                 "com.android.deskclock",
@@ -395,76 +419,113 @@ class CommandExecutor(private val context: Context) {
         return "I couldn't find $appName installed."
     }
 
-    // Requires CALL_PHONE permission granted at runtime.
+    /**
+     * Places a real call when CALL_PHONE is granted, otherwise falls back to the
+     * dialer with the number pre-filled. Never throws a SecurityException into the
+     * speech pipeline (which used to surface as a generic cloud/API error).
+     */
     private fun callContact(name: String?): String {
         if (name.isNullOrBlank()) return "Whom shall I call, sir?"
-        val number = lookupContactNumber(name) ?: return "I couldn't locate a number for $name, sir."
-        val intent = Intent(Intent.ACTION_CALL, Uri.parse("tel:$number")).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+        val hit = ContactResolver(context).resolve(name)
+        if (hit == null) {
+            return when {
+                !hasPermission(Manifest.permission.READ_CONTACTS) ->
+                    "Contacts permission is off, sir. Open Jarvis → Settings → Phone permissions, then ask me again."
+                name.filter { it.isDigit() }.length >= 5 ->
+                    placeCall(name.trim(), name.trim())
+                else ->
+                    "I couldn't find a contact named \"$name\", sir. Try the exact saved name, or say the number."
+            }
         }
-        context.startActivity(intent)
-        return "Calling $name, sir."
+        return placeCall(hit.number, hit.displayName)
     }
 
-    // Requires SEND_SMS permission granted at runtime.
-    private fun sendSms(name: String?, message: String?): String {
-        if (name.isNullOrBlank() || message.isNullOrBlank()) return "I need both a recipient and a message, sir."
-        val number = lookupContactNumber(name) ?: return "I couldn't locate a number for $name, sir."
-        SmsManager.getDefault().sendTextMessage(number, null, message, null, null)
-        return "Message sent to $name, sir."
-    }
-
-    private fun lookupContactNumber(name: String): String? {
-        val q = name.trim()
-        if (q.isEmpty()) return null
-        val resolver = context.contentResolver
-        val uri = ContactsContract.CommonDataKinds.Phone.CONTENT_URI
-        val projection = arrayOf(
-            ContactsContract.CommonDataKinds.Phone.NUMBER,
-            ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME
-        )
+    private fun placeCall(number: String, label: String): String {
+        val tel = "tel:" + Uri.encode(number)
+        if (hasPermission(Manifest.permission.CALL_PHONE)) {
+            try {
+                context.startActivity(Intent(Intent.ACTION_CALL, Uri.parse(tel)).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                })
+                return "Calling $label, sir."
+            } catch (_: SecurityException) {
+                // Permission can be revoked between the check and the call — fall through.
+            } catch (_: Exception) {
+                // Some OEM dialers reject ACTION_CALL; the dialer fallback still works.
+            }
+        }
         return try {
-            val likeHit = resolver.query(
-                uri, projection,
-                "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} LIKE ?",
-                arrayOf("%$q%"),
-                null
-            )?.use { c ->
-                if (c.moveToFirst()) c.getString(0) else null
+            context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse(tel)).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            })
+            if (hasPermission(Manifest.permission.CALL_PHONE)) {
+                "I've opened the dialer for $label, sir. Tap the call button."
+            } else {
+                "I've opened the dialer for $label, sir. Allow Phone permission in Settings for one-word calling."
             }
-            if (!likeHit.isNullOrBlank()) return likeHit
-
-            resolver.query(uri, projection, null, null, null)?.use { c ->
-                val numIdx = c.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
-                val nameIdx = c.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
-                if (numIdx < 0 || nameIdx < 0) return@use null
-                val ql = q.lowercase()
-                var exact: String? = null
-                var starts: String? = null
-                var contains: String? = null
-                var tokenHit: String? = null
-                while (c.moveToNext()) {
-                    val display = c.getString(nameIdx)?.trim() ?: continue
-                    val number = c.getString(numIdx) ?: continue
-                    val d = display.lowercase()
-                    when {
-                        d == ql -> { exact = number; break }
-                        starts == null && (d.startsWith(ql) || ql.startsWith(d)) -> starts = number
-                        contains == null && (d.contains(ql) || ql.contains(d)) -> contains = number
-                    }
-                    val tokens = ql.split(Regex("\\s+")).filter { it.length >= 2 }
-                    if (tokenHit == null && tokens.isNotEmpty() && tokens.all { d.contains(it) }) {
-                        tokenHit = number
-                    }
-                }
-                exact ?: starts ?: tokenHit ?: contains
-            }
-        } catch (_: SecurityException) {
-            null
         } catch (_: Exception) {
-            null
+            "I couldn't start the call for $label, sir. Check that a dialer app is installed."
         }
     }
+
+    private fun sendSms(name: String?, message: String?): String {
+        if (name.isNullOrBlank()) return "Whom should I message, sir?"
+        val body = message?.trim().orEmpty()
+
+        val hit = ContactResolver(context).resolve(name)
+        val number = hit?.number ?: if (name.filter { it.isDigit() }.length >= 5) name.trim() else null
+        if (number == null) {
+            return if (!hasPermission(Manifest.permission.READ_CONTACTS))
+                "Contacts permission is off, sir. Enable it in Jarvis → Settings → Phone permissions."
+            else
+                "I couldn't find a contact named \"$name\", sir."
+        }
+
+        if (body.isNotBlank() && hasPermission(Manifest.permission.SEND_SMS)) {
+            try {
+                val sms = if (android.os.Build.VERSION.SDK_INT >= 31) {
+                    context.getSystemService(SmsManager::class.java)
+                } else {
+                    @Suppress("DEPRECATION")
+                    SmsManager.getDefault()
+                }
+                val parts = sms.divideMessage(body)
+                if (parts.size > 1) {
+                    sms.sendMultipartTextMessage(number, null, parts, null, null)
+                } else {
+                    sms.sendTextMessage(number, null, body, null, null)
+                }
+                return "Message sent to ${hit?.displayName ?: name}, sir."
+            } catch (_: SecurityException) {
+                // Permission race or carrier restriction — use the compose fallback.
+            } catch (_: Exception) {
+                // Fall through to the SMS composer so the message is never lost.
+            }
+        }
+
+        return try {
+            val uri = Uri.parse("smsto:" + Uri.encode(number)).buildUpon()
+                .appendQueryParameter("sms_body", body)
+                .build()
+            context.startActivity(Intent(Intent.ACTION_SENDTO, uri).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            })
+            if (hasPermission(Manifest.permission.SEND_SMS)) {
+                "I've opened the message for ${hit?.displayName ?: name}, sir. Tap Send."
+            } else {
+                "I've prepared the message for ${hit?.displayName ?: name}, sir. Allow SMS permission for silent sending."
+            }
+        } catch (_: Exception) {
+            "I couldn't open the messaging app, sir."
+        }
+    }
+
+    private fun lookupContactNumber(name: String): String? =
+        ContactResolver(context).resolve(name)?.number
+
+    private fun hasPermission(permission: String): Boolean =
+        ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
 
     /**
      * Android 10+ blocks apps from directly flipping Wi-Fi/Bluetooth for the user
@@ -483,7 +544,9 @@ class CommandExecutor(private val context: Context) {
                 context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 "Opening Bluetooth settings"
             }
-            "flashlight" -> toggleFlashlight()
+            "flashlight_on", "flashlight on", "torch on" -> setFlashlight(true)
+            "flashlight_off", "flashlight off", "torch off" -> setFlashlight(false)
+            "flashlight", "torch" -> toggleFlashlight()
             "airplane_mode" -> {
                 context.startActivity(Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 "Opening airplane mode settings"
@@ -493,13 +556,36 @@ class CommandExecutor(private val context: Context) {
     }
 
     private var torchOn = false
-    private fun toggleFlashlight(): String {
+    private var torchCameraId: String? = null
+
+    private fun flashlightCameraId(): String? {
+        torchCameraId?.let { return it }
         val cameraManager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
-        val camId = cameraManager.cameraIdList.firstOrNull() ?: return "No suitable camera module detected, sir."
-        torchOn = !torchOn
-        cameraManager.setTorchMode(camId, torchOn)
-        return if (torchOn) "Flashlight activated, sir." else "Flashlight deactivated, sir."
+        val id = try {
+            cameraManager.cameraIdList.firstOrNull { camId ->
+                cameraManager.getCameraCharacteristics(camId)
+                    .get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+            } ?: cameraManager.cameraIdList.firstOrNull()
+        } catch (_: Exception) {
+            null
+        }
+        torchCameraId = id
+        return id
     }
+
+    private fun setFlashlight(on: Boolean): String {
+        val cameraManager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
+        val camId = flashlightCameraId() ?: return "No suitable camera flash module detected, sir."
+        return try {
+            cameraManager.setTorchMode(camId, on)
+            torchOn = on
+            if (on) "Flashlight activated, sir." else "Flashlight deactivated, sir."
+        } catch (_: Exception) {
+            "I couldn't control the flashlight, sir — the camera may be busy."
+        }
+    }
+
+    private fun toggleFlashlight(): String = setFlashlight(!torchOn)
 
     /** Volume control on the music stream (what "volume up/down/mute" means for most users). */
     private fun setVolume(target: String?): String {
@@ -793,7 +879,14 @@ private fun setAlarm(target: String?): String {
     private fun whatsappMessage(target: String?, message: String?): String {
         if (target.isNullOrBlank()) return "Send a WhatsApp message to whom?"
         if (message.isNullOrBlank()) return "What should the message say?"
-        val rawNumber = lookupContactNumber(target) ?: return "No number found for $target"
+        val rawNumber = lookupContactNumber(target) ?: return if (
+            !hasPermission(Manifest.permission.READ_CONTACTS) &&
+            target.filter { it.isDigit() }.length < 5
+        ) {
+            "Contacts permission is off, sir. Enable it in Jarvis → Settings → Phone permissions."
+        } else {
+            "No number found for $target, sir."
+        }
 
         val digits = rawNumber.filter { it.isDigit() }
         val intlNumber = if (digits.length == 10) "91$digits" else digits

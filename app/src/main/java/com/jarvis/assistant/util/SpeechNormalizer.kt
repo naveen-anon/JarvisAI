@@ -1,9 +1,107 @@
 package com.jarvis.assistant.util
 
 /**
- * Maps common SpeechRecognizer mistakes + synonyms to phrases OfflineBrain understands.
+ * Normalises speech-recognizer output into the compact English/Hinglish vocabulary
+ * understood by [com.jarvis.assistant.brain.OfflineBrain].
+ *
+ * Two things were making Hindi commands silently fall through to the cloud (and then
+ * fail with an "API error"):
+ *
+ * 1. Google STT often returns Devanagari ("कॉल पिताजी"). The command parser only knew
+ *    Latin words, so nothing matched.
+ * 2. Hindi puts the verb last ("whatsapp खोलो"). The old normaliser swapped "kholo" for
+ *    "open" in place, producing "whatsapp open" — which the parser also did not match.
+ *
+ * We now translate common Devanagari command words, transliterate the remaining names,
+ * and re-order Hindi verb-final open/play commands.
  */
 object SpeechNormalizer {
+
+    /** Devanagari command vocabulary → the English words OfflineBrain already knows. */
+    private val devanagariCommands = listOf(
+        // Calls / messages. Longer phrases first.
+        "कॉल कर दो" to "call",
+        "कॉल करो" to "call",
+        "कॉल लगाओ" to "call",
+        "कॉल कीजिए" to "call",
+        "फोन कर दो" to "call",
+        "फोन करो" to "call",
+        "फोन लगाओ" to "call",
+        "फोन मिलाओ" to "call",
+        "डायल करो" to "dial",
+        "डायल कर दो" to "dial",
+        "मैसेज भेजो" to "message",
+        "मैसेज करो" to "message",
+        "संदेश भेजो" to "message",
+        "फोन खोलो" to "open dialer",
+        "डायलर खोलो" to "open dialer",
+        "कॉल" to "call",
+        "कोल" to "call",
+        "फोन" to "call",
+        "डायल" to "dial",
+        "मैसेज" to "message",
+        "संदेश" to "message",
+        "व्हाट्सएप" to "whatsapp",
+        "व्हाट्सऐप" to "whatsapp",
+        "वाट्सएप" to "whatsapp",
+        "टेलीग्राम" to "telegram",
+        "कैमरा" to "camera",
+        "सेटिंग्स" to "settings",
+        "सेटिंग" to "settings",
+        "यूट्यूब" to "youtube",
+        "मैप्स" to "maps",
+        "गैलरी" to "gallery",
+        "क्रोम" to "chrome",
+        "स्पॉटिफ़ाई" to "spotify",
+        "स्पॉटिफाई" to "spotify",
+        "म्यूजिक" to "music",
+        "संगीत" to "music",
+        "गाना" to "song",
+        "गाने" to "song",
+        "वॉल्यूम" to "volume",
+        "आवाज़ बढ़ाओ" to "volume up",
+        "आवाज बढ़ाओ" to "volume up",
+        "आवाज़ कम करो" to "volume down",
+        "आवाज कम करो" to "volume down",
+        "आवाज़" to "volume",
+        "आवाज" to "volume",
+        "वाईफाई" to "wifi",
+        "वाई-फाई" to "wifi",
+        "वाई फाई" to "wifi",
+        "ब्लूटूथ" to "bluetooth",
+        "टॉर्च" to "flashlight",
+        "फ्लैशलाइट" to "flashlight",
+        "अलार्म" to "alarm",
+        "टाइमर" to "timer",
+        "स्टॉपवॉच" to "stopwatch",
+        "बैटरी" to "battery",
+        "मौसम" to "mausam",
+        "कितने बजे" to "what time",
+        "समय क्या" to "what time",
+        "तारीख" to "date",
+        "याद रखो" to "remember",
+        "याद रखना" to "remember",
+        "भूल जाओ" to "forget",
+        "स्क्रीन" to "screen",
+        "पढ़ो" to "read",
+        "खोजो" to "search",
+        "सर्च करो" to "search",
+        "क्या है" to "what is",
+        "कहाँ है" to "where is",
+        "कौन है" to "who is",
+        "बंद करो" to "band karo",
+        "बंद कर दो" to "band karo",
+        "चालू करो" to "chalu karo",
+        "खोल दो" to "kholo",
+        "खोलो" to "kholo",
+        "चलाओ" to "chalao",
+        "बजाओ" to "bajao",
+        "सेट करो" to "set karo",
+        "लगाओ" to "lagao",
+        "जार्विस" to "jarvis",
+        "जारविस" to "jarvis",
+        "जर्विस" to "jarvis"
+    ).sortedByDescending { it.first.length }
 
     private val replacements = listOf(
         "and lies my screen" to "analyze my screen",
@@ -31,11 +129,10 @@ object SpeechNormalizer {
         "play the song" to "play song",
         "put on youtube" to "play on youtube",
         "youtube pe chalao" to "play on youtube",
-        "kholo" to "open",
-        "khol do" to "open",
-        "band karo" to "close",
-        "band kar do" to "close",
+        // NOTE: "kholo"/"band karo" are *not* replaced in place any more — doing that
+        // turned "whatsapp kholo" into "whatsapp open", which nothing matched.
         "awaaz badhao" to "volume up",
+        "awaaz badhaao" to "volume up",
         "awaaz kam" to "volume down",
         "silent mode" to "mute",
         "torch on" to "flashlight on",
@@ -50,17 +147,58 @@ object SpeechNormalizer {
         "missed notifications" to "what did i miss",
         "go home" to "go to home screen",
         "show home" to "go to home screen",
+        "phone lagao" to "call",
+        "phone milao" to "call",
+        "phone karo" to "call",
+        "call karo" to "call",
+        "call lagao" to "call",
+        "dial karo" to "dial",
+        "message bhejo" to "message",
+        "msg bhejo" to "message",
+        "sms bhejo" to "message"
+    )
+
+    /** Verb-final Hindi constructions → English verb-first order. */
+    private val reorderRules = listOf(
+        Regex("""^(.+?)\s+(?:kholo|khol do|khol de|kholna|open karo|open kar do|open kar)$""") to "open %s",
+        Regex("""^(.+?)\s+(?:chalao|chala do|bajao|baja do|play karo|play kar do)$""") to "play %s",
+        Regex("""^(.+?)\s+(?:dikhao|dikha do|show karo|show kar do)$""") to "show %s"
     )
 
     fun normalize(raw: String): String {
         var s = raw.trim().lowercase()
             .replace(Regex("[\\s]+"), " ")
-            .replace(".", "")
-            .replace("?", "")
-            .replace("!", "")
+            .replace(Regex("[.?!;,\u0964\u0965\"“”]"), "")
+
+        // 1) Translate known Devanagari command words before transliterating names.
+        for ((wrong, right) in devanagariCommands) {
+            if (s.contains(wrong)) s = s.replace(wrong, right)
+        }
+
+        // 2) Any remaining Devanagari is usually a contact/app name — transliterate it
+        // so the contact matcher can compare it with Latin names (and vice versa).
+        if (IndicTransliterator.hasDevanagari(s)) {
+            s = IndicTransliterator.toLatin(s)
+        }
+
+        // 3) Existing speech-recognition fixes / synonyms. These run before the
+        // verb-final reorder so phrases such as "youtube pe chalao" keep their
+        // dedicated handling ("play on youtube").
         for ((wrong, right) in replacements) {
             if (s.contains(wrong)) s = s.replace(wrong, right)
         }
-        return s.trim()
+
+        // 4) Reorder Hindi verb-final commands.
+        for ((rule, template) in reorderRules) {
+            val m = rule.find(s) ?: continue
+            val target = m.groupValues[1].trim()
+            if (target.isNotBlank()) {
+                s = template.format(target)
+                break
+            }
+        }
+
+        // 5) Clean up duplicate spaces created by replacements.
+        return s.replace(Regex("\\s+"), " ").trim()
     }
 }

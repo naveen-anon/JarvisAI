@@ -73,6 +73,18 @@ class MainActivity : AppCompatActivity(),
                 Toast.LENGTH_LONG
             ).show()
         }
+        val phoneDenied = listOf(
+            Manifest.permission.READ_CONTACTS,
+            Manifest.permission.CALL_PHONE,
+            Manifest.permission.SEND_SMS
+        ).any { result[it] == false }
+        if (phoneDenied) {
+            Toast.makeText(
+                this,
+                "Phone/Contacts/SMS permission denied — call & message commands won't work. Enable them in Settings → Phone permissions.",
+                Toast.LENGTH_LONG
+            ).show()
+        }
         fetchLocationAndWeather()
     }
 
@@ -191,7 +203,14 @@ class MainActivity : AppCompatActivity(),
         val startupPermissions = mutableListOf(
             Manifest.permission.RECORD_AUDIO,
             Manifest.permission.ACCESS_FINE_LOCATION,
-            Manifest.permission.ACCESS_COARSE_LOCATION
+            Manifest.permission.ACCESS_COARSE_LOCATION,
+            // Needed for voice calling / messaging commands. Without these, a call
+            // command silently falls through to the cloud (and used to show an API error).
+            Manifest.permission.READ_CONTACTS,
+            Manifest.permission.CALL_PHONE,
+            Manifest.permission.SEND_SMS,
+            Manifest.permission.READ_SMS,
+            Manifest.permission.READ_PHONE_STATE
         )
         // Android 13+: without this the foreground-service notification is hidden.
         if (android.os.Build.VERSION.SDK_INT >= 33) {

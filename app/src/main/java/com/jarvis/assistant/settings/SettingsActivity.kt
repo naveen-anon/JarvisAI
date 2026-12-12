@@ -54,6 +54,14 @@ class SettingsActivity : AppCompatActivity() {
         ActivityResultContracts.RequestPermission()
     ) { granted -> if (granted) runEnrollment() else toast("Microphone permission is needed to enroll your voice.") }
 
+    private var phonePermissionsText: TextView? = null
+    private val phonePermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        phonePermissionsText?.text = phonePermissionSummary()
+        toast("Phone permissions updated.")
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         settings = SettingsManager(this)
@@ -317,6 +325,21 @@ class SettingsActivity : AppCompatActivity() {
             }
             addView(wakeToggle)
 
+            lateinit var sttFallbackBtn: Button
+            fun sttLabel() = "STT WAKE FALLBACK: " + if (settings.getSttContinuousWake()) "ON" else "OFF"
+            sttFallbackBtn = hudButton(sttLabel()) {
+                settings.setSttContinuousWake(!settings.getSttContinuousWake())
+                sttFallbackBtn.text = sttLabel()
+                toast(
+                    if (settings.getSttContinuousWake())
+                        "Google STT fallback enabled — used only if the offline wake engine can't start."
+                    else
+                        "Google STT fallback disabled."
+                )
+                restartWake()
+            }
+            addView(sttFallbackBtn)
+
             val statusView = bodyText("Status: " + settings.getWakeStatus())
             wakeStatusView = statusView
             addView(statusView)
@@ -405,6 +428,28 @@ class SettingsActivity : AppCompatActivity() {
             overlayNote = overlayHelp
             addView(overlayHelp)
             addView(bodyText("Note: Android shows a mic indicator while the wake word listener is armed."))
+        })
+
+        root.addView(sectionCard {
+            addView(sectionTitle("Voice & Language"))
+            addView(bodyText(
+                "Speech recognition uses the selected language. AUTO works best for " +
+                "Hindi-English mix (\"WhatsApp kholo\", \"call Pita ji\"). If a command " +
+                "isn't recognised, Jarvis automatically retries in the other language."
+            ))
+            lateinit var languageBtn: Button
+            languageBtn = hudButton(languageLabel()) {
+                languageBtn.text = cycleLanguage()
+                toast("Speech language updated. The next command uses it.")
+            }
+            addView(languageBtn)
+
+            addView(hudButton("PHONE PERMISSIONS (CALL / CONTACTS / SMS)") {
+                requestPhonePermissions()
+            })
+            val permView = bodyText(phonePermissionSummary())
+            phonePermissionsText = permView
+            addView(permView)
         })
 
         root.addView(sectionCard {
@@ -600,6 +645,55 @@ class SettingsActivity : AppCompatActivity() {
 
     private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
 
+    private fun hasPermission(permission: String): Boolean =
+        ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
+
+    private fun phonePermissionSummary(): String {
+        fun mark(p: String) = if (hasPermission(p)) "✓" else "✗"
+        return "Phone ${mark(Manifest.permission.CALL_PHONE)}   " +
+            "Contacts ${mark(Manifest.permission.READ_CONTACTS)}   " +
+            "SMS ${mark(Manifest.permission.SEND_SMS)}   " +
+            "Read SMS ${mark(Manifest.permission.READ_SMS)}\n" +
+            "Allow all four so \"call Pita ji\" and message commands run on-device."
+    }
+
+    private fun requestPhonePermissions() {
+        val wanted = listOf(
+            Manifest.permission.CALL_PHONE,
+            Manifest.permission.READ_CONTACTS,
+            Manifest.permission.SEND_SMS,
+            Manifest.permission.READ_SMS,
+            Manifest.permission.READ_PHONE_STATE
+        )
+        val missing = wanted.filter { !hasPermission(it) }
+        if (missing.isEmpty()) {
+            toast("Phone, contacts and SMS permissions are already granted.")
+            phonePermissionsText?.text = phonePermissionSummary()
+            return
+        }
+        phonePermissionLauncher.launch(missing.toTypedArray())
+    }
+
+    private fun languageLabel(): String = when (settings.getAssistantLanguage().lowercase()) {
+        "hi", "hi-in", "hindi" -> "SPEECH LANGUAGE: HINDI"
+        "en", "en-in", "english" -> "SPEECH LANGUAGE: ENGLISH (INDIA)"
+        "en-gb" -> "SPEECH LANGUAGE: ENGLISH (UK)"
+        "hinglish" -> "SPEECH LANGUAGE: HINGLISH"
+        else -> "SPEECH LANGUAGE: AUTO (HINGLISH)"
+    }
+
+    private fun cycleLanguage(): String {
+        val next = when (settings.getAssistantLanguage().lowercase()) {
+            "auto", "" -> "en"
+            "en", "en-in", "english" -> "hi"
+            "hi", "hi-in", "hindi" -> "en-GB"
+            "en-gb" -> "hinglish"
+            else -> "auto"
+        }
+        settings.setAssistantLanguage(next)
+        return languageLabel()
+    }
+
     private fun overlayGranted(): Boolean =
         Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this)
 
@@ -663,6 +757,7 @@ class SettingsActivity : AppCompatActivity() {
         super.onResume()
         refreshWakeUi()
         refreshOverlayUi()
+        phonePermissionsText?.text = phonePermissionSummary()
     }
 
     override fun onDestroy() {

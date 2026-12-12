@@ -59,6 +59,12 @@ class GeminiClient(private val apiKey: String) {
     private val conversationHistory = mutableListOf<Pair<String, String>>()
 
     suspend fun getCommand(userSpeech: String): AssistantCommand = withContext(Dispatchers.IO) {
+        if (apiKey.isBlank()) {
+            return@withContext AssistantCommand(
+                action = "reply",
+                message = "Cloud command parsing is not configured, sir. On-device commands still work."
+            )
+        }
         conversationHistory.add("user" to userSpeech)
 
         val contentsArray = JSONArray()
@@ -91,9 +97,10 @@ class GeminiClient(private val apiKey: String) {
 
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) {
+                android.util.Log.w("GeminiClient", "Gemini HTTP ${response.code}")
                 return@withContext AssistantCommand(
                     action = "reply",
-                    message = "API error: ${response.code}"
+                    message = "Cloud command parsing is unavailable right now, sir. Please try the command again in a moment."
                 )
             }
             val raw = response.body?.string() ?: return@withContext fallback()

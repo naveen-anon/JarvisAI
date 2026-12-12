@@ -172,10 +172,10 @@ class OfflineBrain(
             return executor.execute(com.jarvis.assistant.model.AssistantCommand("toggle_setting", "bluetooth"))
         }
         if (containsAny(cmd, "turn on flashlight", "turn on torch", "flashlight on", "torch on", "light on")) {
-            return executor.execute(com.jarvis.assistant.model.AssistantCommand("toggle_setting", "flashlight"))
+            return executor.execute(com.jarvis.assistant.model.AssistantCommand("toggle_setting", "flashlight_on"))
         }
         if (containsAny(cmd, "turn off flashlight", "turn off torch", "flashlight off", "torch off", "light off")) {
-            return executor.execute(com.jarvis.assistant.model.AssistantCommand("toggle_setting", "flashlight"))
+            return executor.execute(com.jarvis.assistant.model.AssistantCommand("toggle_setting", "flashlight_off"))
         }
         if (containsAny(cmd, "volume up", "increase volume", "louder", "awaaz badhao", "sound up")) {
             return executor.execute(com.jarvis.assistant.model.AssistantCommand("set_volume", "up"))
@@ -821,7 +821,7 @@ class OfflineBrain(
 
         // User name
         cmd.startsWith("my name is ") -> {
-            val name = original.substringAfter("is ").trim()
+            val name = cmd.substringAfter("is ").trim()
             settings.setUserName(name)
             conversationContext.addUserPreference("name", name)
             "Nice to meet you, $name."
@@ -928,9 +928,16 @@ class OfflineBrain(
         // Checked BEFORE the English pattern below, because "ashu ko call karo" also
         // contains "call karo" — matching English-first would wrongly capture "karo"
         // as the contact name instead of "ashu".
-        Regex("""(.+?)\s+ko\s+(?:call|phone)\s*(?:karo|kar do|lagao|milao)?\s*$""").find(cmd)?.let { m ->
-            return AssistantCommand("call", extractTail(original, m.groupValues[1], fromStart = true))
-        }
+        Regex("""(.+?)\s+ko\s+(?:call|phone|dial)\s*(?:karo|kar do|kar dijiye|kijiye|lagao|lagaiye|laga do|milao|mila do)?\s*$""")
+            .find(cmd)?.let { m ->
+                return AssistantCommand("call", cleanContactName(extractTail(original, m.groupValues[1], fromStart = true)))
+            }
+
+        // Hindi verb-first, as Google STT sometimes returns it: "call karo pita ji".
+        Regex("""^(?:please\s+|zara\s+|jarvis\s+)?(?:call|phone|dial|ring)\s+(?:karo|kar do|lagao|milao)\s+(.+)$""")
+            .find(cmd)?.let { m ->
+                return AssistantCommand("call", cleanContactName(extractTail(original, m.groupValues[1])))
+            }
 
         // Call — English order: "call X", "please call X", "dial X", "ring X".
         // NOTE: "phone" is deliberately NOT included as a trigger here. In casual
@@ -939,15 +946,20 @@ class OfflineBrain(
         // generically caused false positives like treating "sabse best kona h"
         // as a contact name. "call"/"dial"/"ring" don't have this ambiguity.
         Regex("""\b(?:call|dial|ring)\s+(.+)""").find(cmd)?.let { m ->
-            val target = extractTail(original, m.groupValues[1])
+            val target = cleanContactName(extractTail(original, m.groupValues[1]))
             // Extra guard: if what follows "call" looks like a question/recommendation
             // rather than a name (contains comparison/help words), don't treat it as
             // a contact — let it fall through to other handlers instead.
             val looksLikeQuestion = containsAny(
                 target.lowercase(Locale.getDefault()),
-                "best", "sabse", "which", "kaunsa", "kaun sa", "suggest", "recommend", "compare", "acha"
+                "best", "sabse", "which", "kaunsa", "kaun sa", "suggest", "recommend",
+                "compare", "acha", "how", "kaise", "what", "kya", "why", "kyu"
             )
-            if (!looksLikeQuestion) {
+            val notAName = target.lowercase(Locale.getDefault()) in setOf(
+                "me", "now", "later", "back", "again", "him", "her", "them", "someone",
+                "somebody", "anyone", "everyone", "the", "a", "an", "karo", "kar", "do"
+            )
+            if (target.isNotBlank() && !looksLikeQuestion && !notAName) {
                 return AssistantCommand("call", target)
             }
         }
@@ -975,7 +987,7 @@ class OfflineBrain(
         // WhatsApp — "whatsapp pe NAME ko sms kro MESSAGE"
         Regex("""whatsapp\s*(?:pe|par)?\s+(.+?)\s+ko\s+(?:sms|message|msg|text)?\s*(?:karo|kro|kar do|bhejo|bhej do|bhejna)?\s+(.+)""")
             .find(cmd)?.let { m ->
-                val target = original.substring(m.groups[1]!!.range).trim()
+                val target = m.groupValues[1].trim()
                 val msg = m.groupValues[2].trim()
                 if (target.isNotEmpty() && msg.isNotEmpty())
                     return AssistantCommand("whatsapp_message", target, msg)
@@ -984,7 +996,7 @@ class OfflineBrain(
         // WhatsApp — "NAME ko whatsapp pe sms kro MESSAGE"
         Regex("""(.+?)\s+ko\s+whatsapp\s*(?:pe|par)?\s*(?:sms|message|msg|text)?\s*(?:karo|kro|kar do|bhejo)?\s*(?:ki|saying|bolna|bolo)?\s*(.+)""")
             .find(cmd)?.let { m ->
-                val target = original.substring(m.groups[1]!!.range).trim()
+                val target = m.groupValues[1].trim()
                 val msg = m.groupValues[2].trim()
                 if (target.isNotEmpty() && msg.isNotEmpty())
                     return AssistantCommand("whatsapp_message", target, msg)
@@ -992,11 +1004,11 @@ class OfflineBrain(
 
         // WhatsApp — English
         Regex("""(?:send\s+)?whatsapp\s+(?:to\s+)?(.+?)\s+saying\s+(.+)""").find(cmd)?.let { m ->
-            val target = original.substring(m.groups[1]!!.range).trim()
+            val target = m.groupValues[1].trim()
             return AssistantCommand("whatsapp_message", target, m.groupValues[2].trim())
         }
         Regex("""(?:message|send)\s+(.+?)\s+on\s+whatsapp\s+saying\s+(.+)""").find(cmd)?.let { m ->
-            val target = original.substring(m.groups[1]!!.range).trim()
+            val target = m.groupValues[1].trim()
             return AssistantCommand("whatsapp_message", target, m.groupValues[2].trim())
         }
 
@@ -1004,7 +1016,7 @@ class OfflineBrain(
         // Telegram — "telegram pe NAME ko sms kro MESSAGE"
         Regex("""telegram\s*(?:pe|par)?\s+(.+?)\s+ko\s+(?:sms|message|msg|text)?\s*(?:karo|kro|kar do|bhejo|bhej do|bhejna)?\s+(.+)""")
             .find(cmd)?.let { m ->
-                val target = original.substring(m.groups[1]!!.range).trim()
+                val target = m.groupValues[1].trim()
                 val msg = m.groupValues[2].trim()
                 if (target.isNotEmpty() && msg.isNotEmpty())
                     return AssistantCommand("telegram_message", target, msg)
@@ -1013,7 +1025,7 @@ class OfflineBrain(
         // Telegram — "NAME ko telegram pe sms kro MESSAGE"
         Regex("""(.+?)\s+ko\s+telegram\s*(?:pe|par)?\s*(?:sms|message|msg|text)?\s*(?:karo|kro|kar do|bhejo)?\s*(?:ki|saying|bolna|bolo)?\s*(.+)""")
             .find(cmd)?.let { m ->
-                val target = original.substring(m.groups[1]!!.range).trim()
+                val target = m.groupValues[1].trim()
                 val msg = m.groupValues[2].trim()
                 if (target.isNotEmpty() && msg.isNotEmpty())
                     return AssistantCommand("telegram_message", target, msg)
@@ -1021,11 +1033,11 @@ class OfflineBrain(
 
         // Telegram — English
         Regex("""(?:send\s+)?telegram\s+(?:to\s+)?(.+?)\s+saying\s+(.+)""").find(cmd)?.let { m ->
-            val target = original.substring(m.groups[1]!!.range).trim()
+            val target = m.groupValues[1].trim()
             return AssistantCommand("telegram_message", target, m.groupValues[2].trim())
         }
         Regex("""(?:message|send)\s+(.+?)\s+on\s+telegram\s+saying\s+(.+)""").find(cmd)?.let { m ->
-            val target = original.substring(m.groups[1]!!.range).trim()
+            val target = m.groupValues[1].trim()
             return AssistantCommand("telegram_message", target, m.groupValues[2].trim())
         }
 
@@ -1055,12 +1067,16 @@ class OfflineBrain(
         containsAny(cmd, "open maps", "maps kholo") -> AssistantCommand("open_app", "Maps")
 
         containsAny(cmd, "flashlight on", "torch on", "flashlight jalao", "torch jalao") ->
-            AssistantCommand("toggle_setting", "flashlight")
+            AssistantCommand("toggle_setting", "flashlight_on")
         containsAny(cmd, "flashlight off", "torch off", "flashlight band", "torch band") ->
-            AssistantCommand("toggle_setting", "flashlight")
+            AssistantCommand("toggle_setting", "flashlight_off")
         containsAny(cmd, "flashlight", "torch") -> AssistantCommand("toggle_setting", "flashlight")
-        containsAny(cmd, "wifi", "wi-fi", "wi fi") -> AssistantCommand("toggle_setting", "wifi")
-        containsAny(cmd, "bluetooth") -> AssistantCommand("toggle_setting", "bluetooth")
+        containsAny(cmd, "wifi", "wi-fi", "wi fi") &&
+            containsAny(cmd, "on", "off", "chalu", "band", "enable", "disable", "open", "settings", "kholo") ->
+            AssistantCommand("toggle_setting", "wifi")
+        containsAny(cmd, "bluetooth") &&
+            containsAny(cmd, "on", "off", "chalu", "band", "enable", "disable", "open", "settings", "kholo") ->
+            AssistantCommand("toggle_setting", "bluetooth")
         containsAny(cmd, "airplane mode", "flight mode") -> AssistantCommand("toggle_setting", "airplane_mode")
 
         // Volume control (English + Hindi)
@@ -1085,21 +1101,21 @@ class OfflineBrain(
         containsAny(cmd, "stop music", "gaana band karo") ->
             AssistantCommand("media_control", "stop")
         containsAny(cmd, "play on spotify", "spotify pe", "spotify par") -> {
-            val q = original
+            val q = cmd
                 .replace(Regex("(?i)play on spotify|spotify pe|spotify par|on spotify"), "")
                 .replace(Regex("(?i)\b(play|chalao|chala|karo)\b"), "")
                 .trim()
             AssistantCommand("play_media", q.ifBlank { null }, "spotify")
         }
         containsAny(cmd, "play on youtube music", "youtube music pe", "yt music") -> {
-            val q = original
+            val q = cmd
                 .replace(Regex("(?i)play on youtube music|youtube music pe|yt music|on youtube music"), "")
                 .replace(Regex("(?i)\b(play|chalao|chala|karo)\b"), "")
                 .trim()
             AssistantCommand("play_media", q.ifBlank { null }, "youtube music")
         }
         containsAny(cmd, "play on youtube", "youtube pe", "youtube par") -> {
-            val q = original
+            val q = cmd
                 .replace(Regex("(?i)play on youtube|youtube pe|youtube par|on youtube"), "")
                 .replace(Regex("(?i)\b(chalao|chala|karo|play)\b"), "")
                 .trim()
@@ -1108,11 +1124,11 @@ class OfflineBrain(
         containsAny(cmd, "play music", "play song", "gaana chalao", "gana chalao") ||
             (cmd.startsWith("play ") && "store" !in cmd && "playlist" !in cmd) -> {
             val q = when {
-                cmd.startsWith("play song") -> original.substringAfter("play song").trim()
-                cmd.startsWith("play music") -> original.substringAfter("play music").trim()
+                cmd.startsWith("play song") -> cmd.substringAfter("play song").trim()
+                cmd.startsWith("play music") -> cmd.substringAfter("play music").trim()
                 "gaana chalao" in cmd || "gana chalao" in cmd ->
-                    original.replace(Regex("(?i)gaana? chalao?"), "").trim()
-                cmd.startsWith("play ") -> original.substringAfter("play ").trim()
+                    cmd.replace(Regex("""gaana? chalao?"""), "").trim()
+                cmd.startsWith("play ") -> cmd.substringAfter("play ").trim()
                 else -> ""
             }.removePrefix("the ").trim()
             val lower = q.lowercase()
@@ -1141,8 +1157,11 @@ class OfflineBrain(
                 }
             }
 
-            if (song.isBlank()) AssistantCommand("media_control", "play")
-            else AssistantCommand("play_media", song, app)
+            if (song.isBlank() || song in setOf("music", "song", "gaana", "gana")) {
+                AssistantCommand("media_control", "play")
+            } else {
+                AssistantCommand("play_media", song, app)
+            }
         }
 
         containsAny(cmd, "open clock", "clock kholo", "show clock") ->
@@ -1215,14 +1234,14 @@ class OfflineBrain(
         containsAny(cmd, "search for", "search the web", "web search", "search online", "google search") ||
             cmd.startsWith("search for ") || cmd.startsWith("google ") || cmd.startsWith("search ") -> {
             val q = when {
-                "search for" in cmd -> original.substringAfter("search for").trim()
-                "google search" in cmd -> original.substringAfter("google search").trim()
-                "web search" in cmd -> original.substringAfter("web search").trim()
-                "search the web" in cmd -> original.substringAfter("search the web").trim()
-                "search online" in cmd -> original.substringAfter("search online").trim()
-                cmd.startsWith("google ") -> original.substringAfter("google ").trim()
-                cmd.startsWith("search ") -> original.substringAfter("search ").trim()
-                else -> original.substringAfter(" ").trim()
+                "search for" in cmd -> cmd.substringAfter("search for").trim()
+                "google search" in cmd -> cmd.substringAfter("google search").trim()
+                "web search" in cmd -> cmd.substringAfter("web search").trim()
+                "search the web" in cmd -> cmd.substringAfter("search the web").trim()
+                "search online" in cmd -> cmd.substringAfter("search online").trim()
+                cmd.startsWith("google ") -> cmd.substringAfter("google ").trim()
+                cmd.startsWith("search ") -> cmd.substringAfter("search ").trim()
+                else -> cmd.substringAfter(" ").trim()
             }.trim()
             AssistantCommand("web_search", q.ifBlank { null })
         }
@@ -1231,9 +1250,9 @@ class OfflineBrain(
         cmd.startsWith("set my pin to ") || cmd.startsWith("set pin to ") ->
             AssistantCommand("set_pin", cmd.substringAfterLast(" ").trim())
         cmd.startsWith("lock ") ->
-            AssistantCommand("lock_app", original.substringAfter(" ").trim())
+            AssistantCommand("lock_app", cmd.substringAfter("lock ").trim())
         cmd.startsWith("unlock ") ->
-            AssistantCommand("unlock_app", original.substringAfter(" ").trim())
+            AssistantCommand("unlock_app", cmd.substringAfter("unlock ").trim())
 
         // Phase 5 — PC connect
         containsAny(cmd, "connect to pc", "connect pc", "pc se connect", "start pc bridge") ->
@@ -1257,43 +1276,60 @@ class OfflineBrain(
         containsAny(cmd, "close all apps", "close everything", "band karo sab", "sab apps band") ->
             AssistantCommand("close_app", "all")
         cmd.startsWith("close ") ->
-            AssistantCommand("close_app", original.substringAfter(" ").trim())
+            AssistantCommand("close_app", cmd.substringAfter("close ").trim())
         cmd.startsWith("kill ") ->
-            AssistantCommand("close_app", original.substringAfter(" ").trim())
+            AssistantCommand("close_app", cmd.substringAfter("kill ").trim())
         containsAny(cmd, "band karo", "band kar do") && !cmd.contains("alarm") -> {
-            val target = original.replace(Regex("(?i)(band karo|band kar do)"), "").trim()
+            val target = cmd.substringBefore("band karo").substringBefore("band kar do").trim()
             AssistantCommand("close_app", target.ifBlank { "all" })
         }
 
         // Uninstall / delete app
         containsAny(cmd, "uninstall", "delete app", "remove app", "app delete", "app hatao", "uninstall karo") -> {
-            val cleaned = original
-                .replace(Regex("""(?i)(please\s+)?(uninstall|delete app|remove app|app delete|app hatao|uninstall karo|delete|remove)"""), " ")
-                .replace(Regex("""(?i)\bapp\b"""), " ")
+            val cleaned = cmd
+                .replace(Regex("""(?:please\s+)?(uninstall|delete app|remove app|app delete|app hatao|uninstall karo|delete|remove)"""), " ")
+                .replace(Regex("""\bapp\b"""), " ")
                 .trim()
             AssistantCommand("uninstall_app", cleaned.ifBlank { null })
         }
         cmd.startsWith("uninstall ") ->
-            AssistantCommand("uninstall_app", original.substringAfter(" ").trim())
+            AssistantCommand("uninstall_app", cmd.substringAfter("uninstall ").trim())
 
         // Install from Play Store
         containsAny(cmd, "install", "play store", "download app", "install karo", "app install") -> {
-            val cleaned = original
-                .replace(Regex("""(?i)(please\s+)?(install|download|get)\s+(the\s+)?(app\s+)?"""), " ")
-                .replace(Regex("""(?i)(from\s+)?(the\s+)?play\s*store"""), " ")
-                .replace(Regex("""(?i)install karo|download karo|app install"""), " ")
+            val cleaned = cmd
+                .replace(Regex("""(?:please\s+)?(install|download|get)\s+(?:the\s+)?(?:app\s+)?"""), " ")
+                .replace(Regex("""(?:from\s+)?(?:the\s+)?play\s*store"""), " ")
+                .replace(Regex("""install karo|download karo|app install"""), " ")
                 .trim()
             AssistantCommand("install_app", cleaned.ifBlank { null })
         }
         cmd.startsWith("install ") ->
-            AssistantCommand("install_app", original.substringAfter(" ").trim())
+            AssistantCommand("install_app", cmd.substringAfter("install ").trim())
 
-        cmd.startsWith("open ") -> AssistantCommand("open_app", original.substringAfter(" ").trim())
-        cmd.startsWith("launch ") -> AssistantCommand("open_app", original.substringAfter(" ").trim())
-        cmd.startsWith("start ") -> AssistantCommand("open_app", original.substringAfter(" ").trim())
+        cmd.startsWith("open ") -> AssistantCommand("open_app", cmd.substringAfter("open ").trim())
+        cmd.startsWith("launch ") -> AssistantCommand("open_app", cmd.substringAfter("launch ").trim())
+        cmd.startsWith("start ") -> AssistantCommand("open_app", cmd.substringAfter("start ").trim())
 
         else -> null
         }
+    }
+
+    /**
+     * Removes filler words that STT/voice phrasing adds around a contact name:
+     * "please call mujhe pita ji abhi" → "pita ji".
+     */
+    private fun cleanContactName(raw: String): String {
+        var s = raw.trim()
+        val leading = Regex("""^(?:please|plz|zara|jarvis|hey|ok|okay|abhi|thoda|mujhe|mujhko|mere|mera)\s+""", RegexOption.IGNORE_CASE)
+        val trailing = Regex("""\s+(?:please|plz|zara|abhi|jaldi|ko|kar do|karo|kijiye|lagao|milao)$""", RegexOption.IGNORE_CASE)
+        var changed = true
+        while (changed) {
+            val before = s
+            s = s.replace(leading, "").replace(trailing, "").trim()
+            changed = s != before
+        }
+        return s.trim().trim(',', '.', ' ')
     }
 
     /**

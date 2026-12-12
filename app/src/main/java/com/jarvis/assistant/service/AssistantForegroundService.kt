@@ -385,7 +385,41 @@ class AssistantForegroundService : Service() {
             android.util.Log.e("JarvisService", "Porcupine error: ${e.message}")
         }
 
-        // Both failed — stay idle. Do NOT start continuous STT.
+        // 3) Optional Google STT fallback. This is slower and uses more battery than
+        // OpenWakeWord, but it keeps "Hey Jarvis" working on devices where the ONNX
+        // model/native library cannot load. Can be disabled in Settings → Wake Word.
+        if (sm.getSttContinuousWake()) {
+            try {
+                stt.listenContinuous { trailing ->
+                    mainHandler.post {
+                        if (listenCycleRunning) return@post
+                        if (isTtsSpeaking()) return@post
+                        val now = System.currentTimeMillis()
+                        if (now - lastListenCycleMs < 2500L) return@post
+                        lastListenCycleMs = now
+                        cancelPendingWakeResume()
+                        try { openWake?.stop() } catch (_: Exception) {}
+                        try { porcupine.stop() } catch (_: Exception) {}
+                        try { stt.stopContinuous() } catch (_: Exception) {}
+                        val command = trailing.trim()
+                        if (command.length >= 3) {
+                            android.util.Log.i("JarvisService", "STT wake trailing command: [$command]")
+                            handleUserSpeech(command)
+                        } else {
+                            startListeningCycle(speakAck = false)
+                        }
+                    }
+                }
+                android.util.Log.i("JarvisService", "STT fallback armed — say \"Hey Jarvis\"")
+                sm.setWakeStatus("ARMED (Google STT fallback) — say \"Hey Jarvis\"")
+                updateNotification("J.A.R.V.I.S. online — say Hey Jarvis")
+                return
+            } catch (t: Throwable) {
+                android.util.Log.e("JarvisService", "STT wake fallback failed: ${t.message}")
+            }
+        }
+
+        // No engine (and STT fallback disabled/failed) — stay idle.
         android.util.Log.e(
             "JarvisService",
             "No wake engine available. Use notification Listen button or widget."
@@ -641,7 +675,8 @@ class AssistantForegroundService : Service() {
                             android.util.Log.w("JarvisService", "STT onError final")
                             resumeWakeSoon(1200L)
                         }
-                    }
+                    },
+                    retry = retry
                 )
             } catch (e: Exception) {
                 listenCycleRunning = false
@@ -907,11 +942,23 @@ class AssistantForegroundService : Service() {
             }
             if (groq != null && groq.ok && groq.text.isNotBlank()) {
                 groq.text to true
+            } else if (BuildConfig.GEMINI_API_KEY.isBlank()) {
+                // No cloud command parser configured. Never surface a raw "API error"
+                // to the user — device commands already ran (or were not recognised).
+                val hint = groq?.error.orEmpty()
+                val msg = when {
+                    hint.contains("API key", ignoreCase = true) ->
+                        "Cloud intelligence is not configured, sir. On-device commands still work."
+                    else ->
+                        "I didn't find a matching on-device command, sir. Try phrasing it as " +
+                            "\"call Pita ji\", \"open WhatsApp\", or \"set a timer for 5 minutes\"."
+                }
+                msg to false
             } else {
                 try {
                     val command = gemini.getCommand(speech)
                     try { com.jarvis.assistant.ui.HudController.executing() } catch (_: Exception) {}
-                executor.execute(command) to true
+                    executor.execute(command) to true
                 } catch (e: Exception) {
                     val hint = groq?.error.orEmpty()
                     if (hint.contains("API key", ignoreCase = true)) {
@@ -974,7 +1021,7 @@ class AssistantForegroundService : Service() {
 
     /** Phase 5 — "Live weather aur location". Returns null if the speech isn't a weather question. */
     private suspend fun weatherReplyIfAsked(speech: String): String? {
-        val lower = speech.lowercase()
+        val lower = com.jarvis.assistant.util.SpeechNormalizer.normalize(speech)
         val isWeatherQuestion = listOf("weather", "temperature", "mausam", "kitni garmi", "kitni thand")
             .any { lower.contains(it) }
         if (!isWeatherQuestion) return null

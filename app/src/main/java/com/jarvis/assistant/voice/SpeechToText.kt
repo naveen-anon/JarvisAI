@@ -2,6 +2,7 @@ package com.jarvis.assistant.voice
 
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -9,8 +10,17 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.util.Log
+import com.jarvis.assistant.util.SettingsManager
 import java.util.Locale
 
+/**
+ * Google speech recognition wrapper with:
+ *  - language selection from Settings (Auto / English / Hindi),
+ *  - automatic retry in the other language when a command is not recognised,
+ *  - Android 14+ on-device language switching,
+ *  - a continuous "Hey Jarvis" fallback for devices where the offline wake engine
+ *    cannot start (opt-in through Settings).
+ */
 class SpeechToText(private val context: Context) {
 
     private var recognizer: SpeechRecognizer? = null
@@ -20,17 +30,26 @@ class SpeechToText(private val context: Context) {
 
     private val wakeWords = listOf(
         "hey jarvis", "ok jarvis", "okay jarvis", "hi jarvis",
-        "hello jarvis", "hey jarwis", "jarvis ji",
+        "hello jarvis", "hey jarwis", "jarvis ji", "are you there jarvis",
         "jarvis", "jarwis", "jaarvis", "jarviz", "jarves", "jarvus",
         "jervis", "jarvish",
-        "जार्विस", "जारविस", "जर्विस", "हे जार्विस"
+        // Devanagari + common Hinglish spellings
+        "जार्विस", "जारविस", "जर्विस", "जार्वीस", "हे जार्विस", "अरे जार्विस",
+        "सुनो जार्विस", "जार्विस जी"
     )
 
-    fun listenOnce(onResult: (String) -> Unit, onError: () -> Unit) {
+    fun listenOnce(onResult: (String) -> Unit, onError: () -> Unit, retry: Boolean = false) {
         stopInternal()
         recognizer = SpeechRecognizer.createSpeechRecognizer(context)
         recognizer?.setRecognitionListener(simpleListener(onResult, onError))
-        recognizer?.startListening(buildIntent(forWakeWord = false))
+        val language = if (retry) fallbackLanguage() else primaryLanguage()
+        Log.d(TAG, "listenOnce language=$language retry=$retry")
+        try {
+            recognizer?.startListening(buildIntent(forWakeWord = false, language = language))
+        } catch (e: Exception) {
+            Log.e(TAG, "startListening failed", e)
+            onError()
+        }
     }
 
     fun listenContinuous(onWakeWordDetected: (trailingCommand: String) -> Unit) {
@@ -49,23 +68,36 @@ class SpeechToText(private val context: Context) {
 
             override fun onPartialResults(partialResults: Bundle?) {
                 if (triggeredThisSession) return
-                val heard = bestTranscript(partialResults).lowercase().trim()
+                val heard = normalizeHeard(bestTranscript(partialResults))
                 if (heard.isBlank()) return
                 tryFireWake(heard, onWakeWordDetected) { triggeredThisSession = true }
             }
 
             override fun onResults(results: Bundle?) {
                 if (!triggeredThisSession) {
-                    val heard = bestTranscript(results).lowercase().trim()
-                    Log.d("SpeechToText", "Final heard: $heard")
+                    val heard = normalizeHeard(bestTranscript(results))
+                    Log.d(TAG, "Continuous final: $heard")
                     tryFireWake(heard, onWakeWordDetected) { triggeredThisSession = true }
+                }
+                if (triggeredThisSession) {
+                    // The service now owns the mic for the command window. Do not
+                    // restart continuous recognition and fight it for the mic.
+                    return
                 }
                 restartContinuous(onWakeWordDetected)
             }
 
             override fun onError(error: Int) {
-                Log.d("SpeechToText", "Recognizer error: $error")
-                restartContinuous(onWakeWordDetected)
+                Log.d(TAG, "Recognizer error: $error")
+                if (triggeredThisSession) return
+                // ERROR_RECOGNIZER_BUSY (8) needs a longer pause; no-match/timeout
+                // can restart quickly.
+                val delay = when (error) {
+                    8 -> 1200L
+                    6, 7 -> 220L
+                    else -> 500L
+                }
+                restartContinuous(onWakeWordDetected, delay)
             }
 
             override fun onReadyForSpeech(params: Bundle?) {}
@@ -75,7 +107,12 @@ class SpeechToText(private val context: Context) {
             override fun onEndOfSpeech() {}
             override fun onEvent(eventType: Int, params: Bundle?) {}
         })
-        recognizer?.startListening(buildIntent(forWakeWord = true))
+        try {
+            recognizer?.startListening(buildIntent(forWakeWord = true, language = primaryLanguage()))
+        } catch (e: Exception) {
+            Log.e(TAG, "continuous startListening failed", e)
+            restartContinuous(onWakeWordDetected, 1200L)
+        }
     }
 
     private fun tryFireWake(
@@ -89,8 +126,8 @@ class SpeechToText(private val context: Context) {
         lastWakeMs = now
         onFired()
         val trailing = extractTrailing(heard, match)
-        Log.d("SpeechToText", "Wake matched=$match trailing=$trailing")
-        onWakeWordDetected(trailing)
+        Log.d(TAG, "Wake matched=$match trailing=$trailing")
+        mainHandler.post { onWakeWordDetected(trailing) }
     }
 
     private fun findWakeWord(heard: String): String? {
@@ -102,12 +139,18 @@ class SpeechToText(private val context: Context) {
 
     private fun matchesWake(heard: String, wake: String): Boolean {
         if (heard == wake) return true
-        if (heard.startsWith("$wake ")) return true
-        if (heard.endsWith(" $wake")) return true
-        if (heard.contains(" $wake ")) return true
-        if (wake.length >= 4 && heard.contains(wake)) return true
-        return false
+        // Whole-word match avoids firing on "jarvison" / random substrings.
+        val pattern = Regex("(?:^|\\s)" + Regex.escape(wake) + "(?:\\s|$)")
+        return pattern.containsMatchIn(heard)
     }
+
+    private fun normalizeHeard(raw: String): String =
+        raw.lowercase()
+            .replace(Regex("[.?!,;:\"“”]"), " ")
+            .replace("jarv is", "jarvis")
+            .replace("jar vis", "jarvis")
+            .replace(Regex("\\s+"), " ")
+            .trim()
 
     private fun extractTrailing(heard: String, wake: String): String {
         val idx = heard.indexOf(wake)
@@ -115,13 +158,13 @@ class SpeechToText(private val context: Context) {
         return heard.substring(idx + wake.length).trim().trimStart(',', '.', ' ')
     }
 
-    private fun restartContinuous(onWakeWordDetected: (String) -> Unit) {
+    private fun restartContinuous(onWakeWordDetected: (String) -> Unit, delayMs: Long = 280L) {
         recognizer?.destroy()
         recognizer = null
         if (!isListeningContinuously) return
         mainHandler.postDelayed({
             if (isListeningContinuously) startContinuousSession(onWakeWordDetected)
-        }, 280)
+        }, delayMs)
     }
 
     fun stopContinuous() {
@@ -144,7 +187,10 @@ class SpeechToText(private val context: Context) {
             override fun onResults(results: Bundle?) {
                 onResult(bestTranscript(results))
             }
-            override fun onError(error: Int) = onError()
+            override fun onError(error: Int) {
+                Log.d(TAG, "Command recognizer error: $error")
+                onError()
+            }
             override fun onReadyForSpeech(params: Bundle?) {}
             override fun onBeginningOfSpeech() {}
             override fun onRmsChanged(rmsdB: Float) {}
@@ -160,7 +206,10 @@ class SpeechToText(private val context: Context) {
         val boost = listOf(
             "jarvis", "screen", "analyze", "analyse", "weather", "mausam",
             "remember", "macro", "whatsapp", "call", "brief", "morning",
-            "chrome", "bluetooth", "flashlight", "volume", "alarm"
+            "chrome", "bluetooth", "flashlight", "volume", "alarm",
+            "message", "contact", "open", "play", "set", "timer",
+            "कॉल", "फोन", "मैसेज", "खोलो", "अलार्म", "टाइमर", "जार्विस",
+            "volume", "बजाओ", "चलाओ", "बंद", "चालू"
         )
         return matches.filter { it.isNotBlank() }.maxByOrNull { m ->
             val lower = m.lowercase()
@@ -170,13 +219,20 @@ class SpeechToText(private val context: Context) {
         } ?: matches.first()
     }
 
-    private fun buildIntent(forWakeWord: Boolean) = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+    private fun buildIntent(forWakeWord: Boolean, language: String) = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
         putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
         putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
         putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
         putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
-        putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-IN")
-        putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "en-IN")
+        putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
+        putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, language)
+        // Android 14+ can switch between the primary language and the device's
+        // other installed languages mid-utterance. This is what makes mixed
+        // Hindi/English ("whatsapp kholo") work in a single recognizer session.
+        if (Build.VERSION.SDK_INT >= 34) {
+            putExtra("android.speech.extra.ENABLE_LANGUAGE_SWITCH", true)
+            putExtra("android.speech.extra.ENABLE_LANGUAGE_DETECTION", true)
+        }
         if (forWakeWord) {
             putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1200L)
             putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 800L)
@@ -191,9 +247,31 @@ class SpeechToText(private val context: Context) {
         }
     }
 
+    private fun primaryLanguage(): String {
+        val pref = try {
+            SettingsManager(context).getAssistantLanguage().lowercase(Locale.ROOT)
+        } catch (_: Exception) {
+            "auto"
+        }
+        return when {
+            pref.startsWith("hi") || pref.contains("hindi") -> "hi-IN"
+            pref.startsWith("en-gb") || pref == "en-gb" -> "en-GB"
+            pref.startsWith("en") || pref.contains("english") -> "en-IN"
+            pref.contains("hinglish") -> "en-IN"
+            else -> "en-IN" // auto: Hinglish is recognised best by en-IN
+        }
+    }
+
+    private fun fallbackLanguage(): String =
+        if (primaryLanguage().startsWith("hi")) "en-IN" else "hi-IN"
+
     fun destroy() {
         isListeningContinuously = false
         mainHandler.removeCallbacksAndMessages(null)
         stopInternal()
+    }
+
+    companion object {
+        private const val TAG = "SpeechToText"
     }
 }
