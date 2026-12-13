@@ -28,6 +28,8 @@ import com.jarvis.assistant.voice.SpeechToText
 import com.jarvis.assistant.voice.TextToSpeechHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Calendar
@@ -1008,41 +1010,53 @@ class AssistantForegroundService : Service() {
         } else if (offlineReply != null) {
             offlineReply to false
         } else if (networkStatus.isOnline()) {
-            val groq = try {
-                JarvisLlmClient(apiKeyProvider = { BuildConfig.GROQ_API_KEY }).chat(
-                    speech,
-                    history = emptyList(),
-                    memoryContext = buildJarvisContext(speech)
-                )
-            } catch (e: Exception) {
-                null
-            }
-            if (groq != null && groq.ok && groq.text.isNotBlank()) {
-                groq.text to true
-            } else if (BuildConfig.GEMINI_API_KEY.isBlank()) {
-                // No cloud command parser configured. Never surface a raw "API error"
-                // to the user — device commands already ran (or were not recognised).
-                val hint = groq?.error.orEmpty()
-                val msg = when {
-                    hint.contains("API key", ignoreCase = true) ->
-                        "Cloud intelligence is not configured, sir. On-device commands still work."
-                    else ->
-                        "I didn't find a matching on-device command, sir. Try phrasing it as " +
-                            "\"call Pita ji\", \"open WhatsApp\", or \"set a timer for 5 minutes\"."
+            coroutineScope {
+                // Ask the command parser FIRST: it can turn Hindi/Hinglish imperatives
+                // into real device actions. Conversation replies are produced by Groq in
+                // parallel, so a pure chat question still feels quick.
+                val groqJob = async(Dispatchers.IO) {
+                    try {
+                        JarvisLlmClient(apiKeyProvider = { BuildConfig.GROQ_API_KEY }).chat(
+                            speech,
+                            history = emptyList(),
+                            memoryContext = buildJarvisContext(speech)
+                        )
+                    } catch (_: Exception) {
+                        null
+                    }
                 }
-                msg to false
-            } else {
-                try {
-                    val command = gemini.getCommand(speech)
+
+                val command = if (BuildConfig.GEMINI_API_KEY.isBlank()) {
+                    null
+                } else {
+                    try {
+                        gemini.getCommand(cloudCommandText(speech))
+                    } catch (_: Exception) {
+                        null
+                    }
+                }
+
+                val isDeviceAction = command != null &&
+                    command.action.isNotBlank() &&
+                    !command.action.equals("reply", ignoreCase = true) &&
+                    !command.action.equals("unknown", ignoreCase = true)
+
+                if (isDeviceAction && command != null) {
+                    groqJob.cancel()
                     try { com.jarvis.assistant.ui.HudController.executing() } catch (_: Exception) {}
                     executor.execute(command) to true
-                } catch (e: Exception) {
-                    val hint = groq?.error.orEmpty()
-                    if (hint.contains("API key", ignoreCase = true)) {
-                        "Cloud intelligence is not configured, sir. On-device commands remain fully operational." to true
-                    } else {
-                        "I was unable to reach external systems, sir. Please try an on-device command." to true
+                } else {
+                    val groq = groqJob.await()
+                    val text = when {
+                        groq != null && groq.ok && groq.text.isNotBlank() -> groq.text
+                        command?.message?.isNotBlank() == true -> command.message!!
+                        BuildConfig.GEMINI_API_KEY.isBlank() ->
+                            "Cloud intelligence is not configured, sir. On-device commands still work."
+                        else ->
+                            "I didn't find a matching on-device command, sir. Try phrasing it as " +
+                                "\"call Pita ji\", \"open WhatsApp\", or \"set a timer for 5 minutes\"."
                     }
+                    text to true
                 }
             }
         } else {
@@ -1051,6 +1065,23 @@ class AssistantForegroundService : Service() {
 
         offlineBrain.recordInteraction()
         return result
+    }
+
+    /**
+     * Cloud parsers do better when Hindi is paired with a normalised English hint
+     * ("whatsapp kholo" → "open whatsapp"), so send both when they differ.
+     */
+    private fun cloudCommandText(raw: String): String {
+        val normalized = try {
+            com.jarvis.assistant.util.SpeechNormalizer.normalize(raw)
+        } catch (_: Exception) {
+            raw
+        }
+        return if (normalized.isNotBlank() && !normalized.equals(raw, ignoreCase = true)) {
+            "Original (Hindi/Hinglish or English): $raw\nNormalized device-command hint: $normalized"
+        } else {
+            raw
+        }
     }
 
     /**

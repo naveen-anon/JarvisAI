@@ -381,6 +381,16 @@ wake word sometimes doesn't activate. A single fixed threshold can't fit every v
 
 ---
 
+## 🌐 Pass 23 — Hindi/Hinglish cloud command routing
+
+- **Cloud actions now run before chat (`AssistantForegroundService.processSpeech`)** — previously the Groq conversational reply ran first, so an unmatched Hindi/Hinglish request got a spoken answer but never executed. The Gemini command parser is now asked first; when it returns a device action it executes immediately, and Groq is used only for conversation (run in parallel so chat latency stays low).
+- **Stronger Hinglish prompt (`GeminiClient`)** — added a Hindi/Hinglish verb dictionary (`kholo`, `band karo`, `bajao`, `call karo`, `lagao`, `badhao`, `kam karo`, `padho`, …) and concrete examples for verb-final Hindi word order (`"pita ji ko call karo"`, `"whatsapp kholo"`, `"5 minute ka timer laga do"`, `"youtube pe believer bajao"`), plus instructions to keep spoken contact names and never refuse a device action with a plain reply.
+- **Normalised cloud hint** — the raw transcript is sent together with a `SpeechNormalizer` English hint when they differ, so Hindi STT output maps reliably onto device actions.
+- **Modern model fallback (`GeminiClient`)** — tries `gemini-2.5-flash` → `gemini-2.0-flash` → `gemini-1.5-flash`, caches the first working model, and requests JSON output with low temperature; only missing-model (404) errors retry, so auth/rate-limit errors fail fast without leaking raw API errors.
+- **Safer action parsing** — action names are normalised (`open app` / `open-app` → `open_app`) before dispatch.
+
+---
+
 ## 📝 Documentation catch-up — previously undocumented features
 
 README and the website were updated to catch up with features that had landed in code
