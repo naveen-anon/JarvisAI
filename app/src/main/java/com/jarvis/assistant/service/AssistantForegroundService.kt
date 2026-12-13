@@ -100,6 +100,7 @@ class AssistantForegroundService : Service() {
         const val ACTION_WAKE_RESUME = "com.jarvis.assistant.ACTION_WAKE_RESUME"
         private const val QUIET_POLL_MS = 500L
         private const val MAX_QUIET_RETRIES = 24
+        private const val ECHO_GRACE_MS = 900L
     }
 
     /** True while any TTS engine is talking or fetching cloud audio. */
@@ -481,14 +482,24 @@ class AssistantForegroundService : Service() {
      * be picked up as a fresh "Hey Jarvis". Overlapping requests collapse into one
      * pending arm via [resumeWakeRunnable].
      */
-    private fun scheduleWakeArm(delayMs: Long, quietAttempt: Int = 0) {
+    private fun scheduleWakeArm(
+        delayMs: Long,
+        quietAttempt: Int = 0,
+        echoGraceApplied: Boolean = false
+    ) {
         resumeWakeRunnable?.let { mainHandler.removeCallbacks(it) }
         val runnable = object : Runnable {
             override fun run() {
                 resumeWakeRunnable = null
                 if (listenCycleRunning || wakeArming) return
                 if (isTtsSpeaking() && quietAttempt < MAX_QUIET_RETRIES) {
-                    scheduleWakeArm(QUIET_POLL_MS, quietAttempt + 1)
+                    scheduleWakeArm(QUIET_POLL_MS, quietAttempt + 1, echoGraceApplied)
+                    return
+                }
+                // TTS just went quiet during this arm request — wait a moment longer so
+                // the speaker tail / room echo cannot be mistaken for "Hey Jarvis".
+                if (!echoGraceApplied && quietAttempt > 0) {
+                    scheduleWakeArm(ECHO_GRACE_MS, quietAttempt, echoGraceApplied = true)
                     return
                 }
                 wakeArming = true
@@ -746,12 +757,22 @@ class AssistantForegroundService : Service() {
             .trim()
             .ifBlank { speech.trim() }
 
+        try {
+            SettingsManager(this).setLastCommandStatus("Heard: \"$cleaned\" (thinking…)")
+        } catch (_: Exception) {}
+
         listener?.onTranscript(cleaned)
         try { com.jarvis.assistant.ui.HudController.thinking() } catch (_: Exception) {}
         listener?.onStateChanged(BrainState.THINKING)
 
         scope.launch {
             val (resultText, fromCloud) = processSpeech(cleaned)
+
+            try {
+                SettingsManager(this@AssistantForegroundService).setLastCommandStatus(
+                    "Heard: \"$cleaned\" → $resultText"
+                )
+            } catch (_: Exception) {}
 
             listener?.onStateChanged(BrainState.SPEAKING)
             try { com.jarvis.assistant.ui.HudController.speaking() } catch (_: Exception) {}

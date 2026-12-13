@@ -370,6 +370,17 @@ wake word sometimes doesn't activate. A single fixed threshold can't fit every v
 
 ---
 
+## 🎙️ Pass 22 — False-wake fixes, installable updates & live diagnostics
+
+- **Stricter STT wake matching (`SpeechToText`)** — greeting phrases (“hey/ok/hello + Jarvis”) still wake JARVIS, but a bare “Jarvis” only counts at the *start* of an utterance. Mid-sentence mentions (TV, videos, conversation about JARVIS) no longer open the command mic.
+- **Better default wake sensitivity** — the untouched default threshold moved from `0.30` to `0.40` (fewer false wakes); existing untouched settings are migrated once. Settings now cycles HIGH `0.20` → MEDIUM `0.30` → BALANCED `0.40` → LOW `0.50`, and the calibration reset uses `0.40`.
+- **Post-TTS echo grace (`AssistantForegroundService`)** — after a reply finishes, the wake engine waits an extra ~900 ms before re-arming so speaker tail/room echo cannot be heard as “Hey Jarvis”.
+- **Live command diagnostics (Settings → Wake Word)** — a “Last command” line now shows exactly what JARVIS heard and how it replied, making it possible to tell whether a missed command was a wake, STT, or execution problem.
+- **Installable updates (`app/build.gradle.kts`, `keystore/jarvis-update.jks`)** — debug and release builds now use one committed update key instead of a random per-CI debug key, so new APKs install over the previous build. CI `versionCode` follows the workflow run number so Android always sees an upgrade.
+  - One-time step: uninstall the old APK once (it was signed with a different ephemeral key), then install this build; all future builds update in place without losing data.
+
+---
+
 ## 📝 Documentation catch-up — previously undocumented features
 
 README and the website were updated to catch up with features that had landed in code

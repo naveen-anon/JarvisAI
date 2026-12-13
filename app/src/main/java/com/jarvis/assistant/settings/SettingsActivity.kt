@@ -43,6 +43,7 @@ class SettingsActivity : AppCompatActivity() {
     private var overlayButton: Button? = null
     private var overlayNote: TextView? = null
     private var wakeStatusView: TextView? = null
+    private var lastCommandView: TextView? = null
     private var batteryButton: Button? = null
     private val voiceChipRefs = mutableMapOf<String, LinearLayout>()
     private val uiScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -339,18 +340,26 @@ class SettingsActivity : AppCompatActivity() {
             wakeStatusView = statusView
             addView(statusView)
 
+            val lastCmdView = bodyText("Last command: " + settings.getLastCommandStatus())
+            lastCommandView = lastCmdView
+            addView(lastCmdView)
+
             lateinit var sensBtn: Button
             sensBtn = hudButton(sensitivityLabel()) {
                 val t = settings.getWakeThreshold()
-                // HIGH (0.20) -> MEDIUM (0.30) -> LOW (0.45) -> HIGH ...
+                // HIGH (0.20) → MEDIUM (0.30) → BALANCED (0.40) → LOW (0.50) → HIGH …
                 val next = when {
                     t <= 0.22f -> 0.30f
-                    t <= 0.35f -> 0.45f
+                    t <= 0.35f -> 0.40f
+                    t <= 0.45f -> 0.50f
                     else -> 0.20f
                 }
                 settings.setWakeThreshold(next)
                 sensBtn.text = sensitivityLabel()
-                toast("Sensitivity updated. Say \"Hey Jarvis\" to test.")
+                toast(
+                    if (next >= 0.49f) "Low sensitivity — fewer false wakes, say \"Hey Jarvis\" clearly."
+                    else "Sensitivity updated. Say \"Hey Jarvis\" to test."
+                )
                 restartWake()
             }
             addView(sensBtn)
@@ -698,7 +707,8 @@ class SettingsActivity : AppCompatActivity() {
         val name = when {
             kotlin.math.abs(t - 0.20f) < 0.011f -> "HIGH"
             kotlin.math.abs(t - 0.30f) < 0.011f -> "MEDIUM"
-            kotlin.math.abs(t - 0.45f) < 0.011f -> "LOW"
+            kotlin.math.abs(t - 0.40f) < 0.011f -> "BALANCED"
+            kotlin.math.abs(t - 0.50f) < 0.011f -> "LOW"
             else -> "CUSTOM " + String.format(java.util.Locale.US, "%.2f", t)
         }
         return "WAKE SENSITIVITY: $name"
@@ -732,6 +742,7 @@ class SettingsActivity : AppCompatActivity() {
         val lastFire = settings.getWakeLastFire()
         wakeStatusView?.text = "Status: " + settings.getWakeStatus() +
             (if (lastFire.isNotBlank()) "\n" + lastFire else "")
+        lastCommandView?.text = "Last command: " + settings.getLastCommandStatus()
         batteryButton?.text = batteryLabel()
     }
 

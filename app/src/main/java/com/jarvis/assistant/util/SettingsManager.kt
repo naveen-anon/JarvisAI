@@ -88,8 +88,29 @@ class SettingsManager(context: Context) {
     fun setWakeWordEnabled(v: Boolean) = prefs.edit().putBoolean("wake_word", v).apply()
 
     /** Wake-word score needed to fire (lower = more sensitive). HIGH 0.20 / MEDIUM 0.30 / LOW 0.45. */
-    fun getWakeThreshold(): Float = prefs.getFloat("wake_threshold", 0.30f)
+    fun getWakeThreshold(): Float {
+        // Older builds defaulted to 0.30, which false-triggered on TV/music/noise.
+        // Raise that untouched default once to 0.40 (stricter → fewer false wakes).
+        if (!prefs.getBoolean("wake_threshold_v2", false)) {
+            val stored = prefs.getFloat("wake_threshold", 0.30f)
+            val migrated = if (stored <= 0.31f) 0.40f else stored
+            prefs.edit()
+                .putFloat("wake_threshold", migrated)
+                .putBoolean("wake_threshold_v2", true)
+                .apply()
+            return migrated
+        }
+        return prefs.getFloat("wake_threshold", 0.40f)
+    }
     fun setWakeThreshold(v: Float) = prefs.edit().putFloat("wake_threshold", v).apply()
+
+    /** Last thing JARVIS heard and replied — shown in Settings for quick diagnostics. */
+    fun getLastCommandStatus(): String =
+        prefs.getString("last_command_status", "No commands yet") ?: "No commands yet"
+    fun setLastCommandStatus(s: String) {
+        val clipped = if (s.length > 240) s.take(240) + "…" else s
+        prefs.edit().putString("last_command_status", clipped).apply()
+    }
 
     /** Human-readable wake engine state, written by the service, shown in Settings. */
     fun getWakeStatus(): String = prefs.getString("wake_status", "Not started yet") ?: "Not started yet"

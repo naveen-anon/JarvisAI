@@ -132,9 +132,9 @@ class WakeCalibrationActivity : AppCompatActivity() {
         }
         root.addView(summary)
 
-        root.addView(button("RESET TO DEFAULT (0.30)") {
-            settings.setWakeThreshold(0.30f)
-            summary.text = "Threshold reset to 0.30."
+        root.addView(button("RESET TO DEFAULT (0.40)") {
+            settings.setWakeThreshold(0.40f)
+            summary.text = "Threshold reset to 0.40 (balanced)."
         })
         root.addView(button("DONE") { finish() })
 

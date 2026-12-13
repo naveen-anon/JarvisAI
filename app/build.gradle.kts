@@ -24,8 +24,8 @@ android {
         applicationId = "com.jarvis.assistant"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1) + 100
+        versionName = "1.0." + (System.getenv("GITHUB_RUN_NUMBER") ?: "local")
 
         // Gemini / OpenWeather / Groq / Picovoice / ElevenLabs (human TTS)
         // Set in local.properties OR export as env vars / GitHub Actions secrets
@@ -38,11 +38,24 @@ android {
         buildConfigField("String", "ELEVENLABS_VOICE_ID", "\"${apiKey("ELEVENLABS_VOICE_ID")}\"")
     }
 
+    signingConfigs {
+        create("shared") {
+            storeFile = rootProject.file("keystore/jarvis-update.jks")
+            storePassword = "jarvis2026"
+            keyAlias = "jarvis"
+            keyPassword = "jarvis2026"
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("shared")
         }
         debug {
+            // Same key for every build (local + CI) so a new APK installs over the
+            // previous one instead of failing with "App not installed".
+            signingConfig = signingConfigs.getByName("shared")
         }
     }
 

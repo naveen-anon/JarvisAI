@@ -28,14 +28,19 @@ class SpeechToText(private val context: Context) {
     private var lastWakeMs = 0L
     private val mainHandler = Handler(Looper.getMainLooper())
 
-    private val wakeWords = listOf(
+    // Greeting phrases that always count as a wake word.
+    private val greetingWakeWords = listOf(
         "hey jarvis", "ok jarvis", "okay jarvis", "hi jarvis",
         "hello jarvis", "hey jarwis", "jarvis ji", "are you there jarvis",
-        "jarvis", "jarwis", "jaarvis", "jarviz", "jarves", "jarvus",
-        "jervis", "jarvish",
-        // Devanagari + common Hinglish spellings
-        "जार्विस", "जारविस", "जर्विस", "जार्वीस", "हे जार्विस", "अरे जार्विस",
-        "सुनो जार्विस", "जार्विस जी"
+        "हे जार्विस", "अरे जार्विस", "सुनो जार्विस", "जार्विस जी"
+    )
+
+    // Bare names only count at the *start* of an utterance ("Jarvis, play music").
+    // A bare "jarvis" in the middle of a sentence is just someone talking about JARVIS
+    // and must not open the command mic — that caused random wake-ups.
+    private val bareWakeWords = listOf(
+        "jarvis", "jarwis", "jaarvis", "jarviz", "jarves", "jarvus", "jervis", "jarvish",
+        "जार्विस", "जारविस", "जर्विस", "जार्वीस"
     )
 
     fun listenOnce(
@@ -135,8 +140,11 @@ class SpeechToText(private val context: Context) {
     }
 
     private fun findWakeWord(heard: String): String? {
-        for (w in wakeWords.sortedByDescending { it.length }) {
+        for (w in greetingWakeWords.sortedByDescending { it.length }) {
             if (matchesWake(heard, w)) return w
+        }
+        for (w in bareWakeWords.sortedByDescending { it.length }) {
+            if (heard == w || heard.startsWith("$w ")) return w
         }
         return null
     }
