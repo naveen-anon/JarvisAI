@@ -38,7 +38,11 @@ class SpeechToText(private val context: Context) {
         "सुनो जार्विस", "जार्विस जी"
     )
 
-    fun listenOnce(onResult: (String) -> Unit, onError: () -> Unit, retry: Boolean = false) {
+    fun listenOnce(
+        onResult: (String) -> Unit,
+        onError: (errorCode: Int) -> Unit,
+        retry: Boolean = false
+    ) {
         stopInternal()
         recognizer = SpeechRecognizer.createSpeechRecognizer(context)
         recognizer?.setRecognitionListener(simpleListener(onResult, onError))
@@ -48,7 +52,7 @@ class SpeechToText(private val context: Context) {
             recognizer?.startListening(buildIntent(forWakeWord = false, language = language))
         } catch (e: Exception) {
             Log.e(TAG, "startListening failed", e)
-            onError()
+            onError(SpeechRecognizer.ERROR_CLIENT)
         }
     }
 
@@ -182,14 +186,17 @@ class SpeechToText(private val context: Context) {
         recognizer = null
     }
 
-    private fun simpleListener(onResult: (String) -> Unit, onError: () -> Unit) =
+    private fun simpleListener(
+        onResult: (String) -> Unit,
+        onError: (Int) -> Unit
+    ) =
         object : RecognitionListener {
             override fun onResults(results: Bundle?) {
                 onResult(bestTranscript(results))
             }
             override fun onError(error: Int) {
                 Log.d(TAG, "Command recognizer error: $error")
-                onError()
+                onError(error)
             }
             override fun onReadyForSpeech(params: Bundle?) {}
             override fun onBeginningOfSpeech() {}

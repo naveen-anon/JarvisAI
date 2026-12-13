@@ -105,9 +105,8 @@ object ScreenActHelper {
 
     fun openUrl(context: Context, url: String): Boolean {
         return try {
-            val i = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            context.startActivity(i)
-            true
+            val i = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+            com.jarvis.assistant.util.SafeLauncher.start(context, i)
         } catch (e: Exception) {
             Log.e(TAG, "openUrl", e)
             false

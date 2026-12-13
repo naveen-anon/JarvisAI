@@ -148,9 +148,10 @@ class CommandExecutor(private val context: Context) {
             try {
                 com.jarvis.assistant.security.AppLockManager(context).markSessionUnlocked(pkg)
             } catch (_: Exception) {}
-            context.startActivity(launch)
-            val mode = if (video) "video call" else "voice call"
-            return "Opening $label for a $mode. Select the contact in the app, sir."
+            if (startIntent(launch)) {
+                val mode = if (video) "video call" else "voice call"
+                return "Opening $label for a $mode. Select the contact in the app, sir."
+            }
         }
         return "$label does not appear to be installed, sir."
     }
@@ -185,7 +186,7 @@ class CommandExecutor(private val context: Context) {
                 com.jarvis.assistant.security.AppLockManager(context).markSessionUnlocked("com.whatsapp")
                 com.jarvis.assistant.security.AppLockManager(context).markSessionUnlocked("com.whatsapp.w4b")
             } catch (_: Exception) {}
-            context.startActivity(i)
+            if (!startIntent(i)) return "Couldn't open WhatsApp for $name, sir."
             "Opening WhatsApp with $name."
         } catch (_: Exception) {
             "Couldn't open WhatsApp for $name."
@@ -242,7 +243,7 @@ class CommandExecutor(private val context: Context) {
                 addCategory(Intent.CATEGORY_HOME)
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK
             }
-            context.startActivity(home)
+            if (!startIntent(home)) return "Couldn't open the home screen, sir."
             spoken
         } catch (_: Exception) {
             "Couldn't open home screen."
@@ -261,7 +262,7 @@ class CommandExecutor(private val context: Context) {
                 data = android.net.Uri.parse("package:$pkg")
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
-            context.startActivity(intent)
+            if (!startIntent(intent)) return "Couldn't open the uninstall screen, sir."
             val label = try {
                 val ai = context.packageManager.getApplicationInfo(pkg, 0)
                 context.packageManager.getApplicationLabel(ai).toString()
@@ -292,8 +293,9 @@ class CommandExecutor(private val context: Context) {
                 setPackage("com.android.vending")
             }
             if (marketSearch.resolveActivity(context.packageManager) != null) {
-                context.startActivity(marketSearch)
-                return "Play Store open hai for $name. Install wahan se karo, sir."
+                if (startIntent(marketSearch)) {
+                    return "Play Store open hai for $name. Install wahan se karo, sir."
+                }
             }
             val web = Intent(Intent.ACTION_VIEW).apply {
                 data = android.net.Uri.parse(
@@ -302,7 +304,7 @@ class CommandExecutor(private val context: Context) {
                 )
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
-            context.startActivity(web)
+            if (!startIntent(web)) return "Couldn't open Play Store, sir."
             "Play Store search open hai for $name. Install wahan se, sir."
         } catch (e: Exception) {
             "Couldn't open Play Store: ${e.message}"
@@ -437,21 +439,8 @@ class CommandExecutor(private val context: Context) {
     }
 
     /** Start any intent, preferring the system-bound Accessibility Service. */
-    private fun startIntent(intent: Intent): Boolean {
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
-        val accessibility = try {
-            com.jarvis.assistant.accessibility.JarvisAccessibilityService.instance
-        } catch (_: Exception) {
-            null
-        }
-        if (accessibility?.launchIntent(intent) == true) return true
-        return try {
-            context.startActivity(intent)
-            true
-        } catch (_: Exception) {
-            false
-        }
-    }
+    private fun startIntent(intent: Intent): Boolean =
+        com.jarvis.assistant.util.SafeLauncher.start(context, intent)
 
     private fun launchFailedMessage(label: String): String = when {
         !Settings.canDrawOverlays(context) ->
@@ -490,11 +479,24 @@ class CommandExecutor(private val context: Context) {
     private fun placeCall(number: String, label: String): String {
         val tel = "tel:" + Uri.encode(number)
         if (hasPermission(Manifest.permission.CALL_PHONE)) {
+            // TelecomManager places the call through the system without needing to
+            // start the dialer Activity, so Android's background-activity restrictions
+            // cannot silently swallow it.
             try {
-                context.startActivity(Intent(Intent.ACTION_CALL, Uri.parse(tel)).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                })
-                return "Calling $label, sir."
+                val telecom = context.getSystemService(android.telecom.TelecomManager::class.java)
+                if (telecom != null) {
+                    telecom.placeCall(Uri.parse(tel), android.os.Bundle())
+                    return "Calling $label, sir."
+                }
+            } catch (_: SecurityException) {
+                // Permission can be revoked between the check and the call — fall through.
+            } catch (_: Exception) {
+                // No SIM / OEM telecom quirk — try ACTION_CALL next.
+            }
+            try {
+                if (startIntent(Intent(Intent.ACTION_CALL, Uri.parse(tel)))) {
+                    return "Calling $label, sir."
+                }
             } catch (_: SecurityException) {
                 // Permission can be revoked between the check and the call — fall through.
             } catch (_: Exception) {
@@ -502,9 +504,9 @@ class CommandExecutor(private val context: Context) {
             }
         }
         return try {
-            context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse(tel)).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            })
+            if (!startIntent(Intent(Intent.ACTION_DIAL, Uri.parse(tel)))) {
+                return "I couldn't open the dialer for $label, sir."
+            }
             if (hasPermission(Manifest.permission.CALL_PHONE)) {
                 "I've opened the dialer for $label, sir. Tap the call button."
             } else {
@@ -583,18 +585,18 @@ class CommandExecutor(private val context: Context) {
     private fun toggleSetting(setting: String?): String {
         return when (setting?.lowercase()) {
             "wifi" -> {
-                context.startActivity(Intent(Settings.Panel.ACTION_WIFI).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                startIntent(Intent(Settings.Panel.ACTION_WIFI))
                 "Opening Wi-Fi panel"
             }
             "bluetooth" -> {
-                context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                startIntent(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
                 "Opening Bluetooth settings"
             }
             "flashlight_on", "flashlight on", "torch on" -> setFlashlight(true)
             "flashlight_off", "flashlight off", "torch off" -> setFlashlight(false)
             "flashlight", "torch" -> toggleFlashlight()
             "airplane_mode" -> {
-                context.startActivity(Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                startIntent(Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS))
                 "Opening airplane mode settings"
             }
             else -> "Unknown setting: $setting"
@@ -716,8 +718,7 @@ private fun setAlarm(target: String?): String {
         val display = "$h12:" + minute.toString().padStart(2, '0') + " $ampm"
         try {
             if (intent.resolveActivity(context.packageManager) != null) {
-                context.startActivity(intent)
-                return "Alarm set for $display."
+                if (startIntent(intent)) return "Alarm set for $display."
             }
         } catch (_: Exception) { }
         // No system clock app — Jarvis window
@@ -743,7 +744,7 @@ private fun setAlarm(target: String?): String {
             }
         }
         return try {
-            context.startActivity(i)
+            if (!startIntent(i)) return "Couldn't open clock."
             when (m) {
                 "timer" -> "Timer ready, sir."
                 "stopwatch" -> "Stopwatch ready, sir."
@@ -765,8 +766,7 @@ private fun setAlarm(target: String?): String {
         }
         try {
             if (intent.resolveActivity(context.packageManager) != null) {
-                context.startActivity(intent)
-                return "Timer started for ${formatDuration(seconds)}."
+                if (startIntent(intent)) return "Timer started for ${formatDuration(seconds)}."
             }
         } catch (_: Exception) {}
         // 2) In-app Jarvis clock window
@@ -799,7 +799,7 @@ private fun setAlarm(target: String?): String {
             putExtra(VisionActivity.EXTRA_MODE, mode ?: "ocr")
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        context.startActivity(intent)
+        if (!startIntent(intent)) return "Couldn't open the camera, sir."
         return when (mode) {
             "objects" -> "Opening object detection."
             "faces" -> "Opening face detection."
@@ -811,13 +811,12 @@ private fun setAlarm(target: String?): String {
      *  itself, since Jarvis has no in-app browsing/rendering surface. */
     private fun webSearch(query: String?): String {
         if (query.isNullOrBlank()) return "What should I search for, sir?"
-        return try {
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(
-                "https://www.google.com/search?q=" + Uri.encode(query.trim())
-            )).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
-            context.startActivity(intent)
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(
+            "https://www.google.com/search?q=" + Uri.encode(query.trim())
+        ))
+        return if (startIntent(intent)) {
             "Searching for $query."
-        } catch (_: Exception) {
+        } else {
             "Couldn't open web search, sir."
         }
     }
@@ -839,43 +838,77 @@ private fun setAlarm(target: String?): String {
             return startIntent(i)
         }
 
+        val youtubeInstalled = try {
+            pm.getLaunchIntentForPackage("com.google.android.youtube") != null
+        } catch (_: Exception) {
+            false
+        }
+
+        /** Resolve the first matching video and open it directly, so it actually plays. */
+        fun playYouTubeDirect(): Boolean {
+            if (!youtubeInstalled) return false
+            val id = firstYouTubeVideoId(
+                "https://www.youtube.com/results?search_query=" + Uri.encode(q) +
+                    "&sp=EgIQAQ%253D%253D"
+            ) ?: return false
+            val direct = Intent(Intent.ACTION_VIEW, Uri.parse("vnd.youtube:$id")).apply {
+                setPackage("com.google.android.youtube")
+            }
+            if (tryStart(direct)) return true
+            val web = Intent(
+                Intent.ACTION_VIEW,
+                Uri.parse("https://www.youtube.com/watch?v=$id")
+            ).apply { setPackage("com.google.android.youtube") }
+            return tryStart(web)
+        }
+
         when {
             "spotify" in hint -> {
                 val deep = Intent(Intent.ACTION_VIEW, Uri.parse("spotify:search:" + Uri.encode(q)))
-                if (tryStart(deep)) return "Opening Spotify for $q."
+                if (tryStart(deep)) return "Opening Spotify search for $q — tap the song to play, sir."
                 val web = Intent(Intent.ACTION_VIEW, Uri.parse("https://open.spotify.com/search/" + Uri.encode(q)))
-                if (tryStart(web)) return "Opening Spotify search for $q."
+                if (tryStart(web)) return "Opening Spotify search for $q — tap the song to play, sir."
                 return "Spotify doesn't appear to be installed, sir."
             }
             "youtube music" in hint || "yt music" in hint -> {
+                val id = firstYouTubeVideoId(
+                    "https://music.youtube.com/search?q=" + Uri.encode(q)
+                )
+                if (id != null) {
+                    val watch = Intent(
+                        Intent.ACTION_VIEW,
+                        Uri.parse("https://music.youtube.com/watch?v=$id")
+                    ).apply { setPackage("com.google.android.apps.youtube.music") }
+                    if (tryStart(watch)) return "Playing $q on YouTube Music."
+                }
                 val i = Intent(Intent.ACTION_SEARCH).apply {
                     setPackage("com.google.android.apps.youtube.music")
                     putExtra("query", q)
                 }
-                if (tryStart(i)) return "Opening YouTube Music for $q."
+                if (tryStart(i)) return "Opening YouTube Music for $q — tap the song to play, sir."
                 val v = Intent(
                     Intent.ACTION_VIEW,
                     Uri.parse("https://music.youtube.com/search?q=" + Uri.encode(q))
                 ).apply { setPackage("com.google.android.apps.youtube.music") }
-                if (tryStart(v)) return "Opening YouTube Music for $q."
+                if (tryStart(v)) return "Opening YouTube Music for $q — tap the song to play, sir."
                 return "YouTube Music doesn't appear to be installed, sir."
             }
             "youtube" in hint && "music" !in hint -> {
-                val play = Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH).apply {
-                    setPackage("com.google.android.youtube")
-                    putExtra(SearchManager.QUERY, q)
-                    putExtra(MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/audio")
-                }
-                if (tryStart(play)) return "Playing $q on YouTube."
+                if (playYouTubeDirect()) return "Playing $q on YouTube."
                 val search = Intent(Intent.ACTION_SEARCH).apply {
                     setPackage("com.google.android.youtube")
                     putExtra("query", q)
                 }
-                if (tryStart(search)) return "Searching YouTube for $q — tap the first result to play."
+                if (tryStart(search)) return "Searching YouTube for $q — tap the first result to play, sir."
+                return "I couldn't open YouTube, sir."
             }
         }
 
-        // No / unknown hint: system play-from-search (often Spotify / YT Music)
+        // No / unknown hint: try to actually start playback on YouTube first, since
+        // "open the search results" made Jarvis look like it ignored the request.
+        if (playYouTubeDirect()) return "Playing $q on YouTube."
+
+        // Fall back to a system play-from-search handler (often Spotify / YT Music)
         val globalPlay = Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH).apply {
             putExtra(SearchManager.QUERY, q)
             putExtra(MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/audio")
@@ -884,20 +917,20 @@ private fun setAlarm(target: String?): String {
 
         if (pm.getLaunchIntentForPackage("com.spotify.music") != null) {
             val i = Intent(Intent.ACTION_VIEW, Uri.parse("spotify:search:" + Uri.encode(q)))
-            if (tryStart(i)) return "Opening Spotify for $q."
+            if (tryStart(i)) return "Opening Spotify search for $q — tap the song to play, sir."
         }
 
         val ytMusic = Intent(Intent.ACTION_SEARCH).apply {
             setPackage("com.google.android.apps.youtube.music")
             putExtra("query", q)
         }
-        if (tryStart(ytMusic)) return "Opening YouTube Music for $q."
+        if (tryStart(ytMusic)) return "Opening YouTube Music for $q — tap the song to play, sir."
 
         val yt = Intent(Intent.ACTION_SEARCH).apply {
             setPackage("com.google.android.youtube")
             putExtra("query", q)
         }
-        if (tryStart(yt)) return "Searching YouTube for $q — tap the first result to play."
+        if (tryStart(yt)) return "Searching YouTube for $q — tap the first result to play, sir."
 
         val web = Intent(
             Intent.ACTION_VIEW,
@@ -905,6 +938,43 @@ private fun setAlarm(target: String?): String {
         )
         if (tryStart(web)) return "Opening YouTube for $q."
         return "Couldn't start playback, sir."
+    }
+
+    /**
+     * Reads the first video id from a YouTube / YouTube Music results page.
+     * Runs off the main thread because [CommandExecutor.execute] may be called there.
+     * Returns null on any network/parse failure so callers can fall back to a search UI.
+     */
+    private fun firstYouTubeVideoId(resultsUrl: String): String? {
+        return try {
+            kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) {
+                try {
+                    kotlinx.coroutines.withTimeoutOrNull(3500L) {
+                        val conn = java.net.URL(resultsUrl).openConnection() as java.net.HttpURLConnection
+                        conn.connectTimeout = 2500
+                        conn.readTimeout = 2500
+                        conn.setRequestProperty(
+                            "User-Agent",
+                            "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 " +
+                                "(KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36"
+                        )
+                        conn.setRequestProperty("Accept-Language", "en-US,en;q=0.9")
+                        try {
+                            if (conn.responseCode !in 200..299) return@withTimeoutOrNull null
+                            val body = conn.inputStream.bufferedReader().use { it.readText() }
+                            Regex("\"videoId\":\"([A-Za-z0-9_-]{11})\"")
+                                .find(body)?.groupValues?.get(1)
+                        } finally {
+                            conn.disconnect()
+                        }
+                    }
+                } catch (_: Exception) {
+                    null
+                }
+            }
+        } catch (_: Exception) {
+            null
+        }
     }
 
 
@@ -939,18 +1009,19 @@ private fun setAlarm(target: String?): String {
 
         val uri = Uri.parse("https://wa.me/$intlNumber?text=${Uri.encode(message)}")
         return try {
-            context.startActivity(Intent(Intent.ACTION_VIEW, uri).apply {
-                setPackage("com.whatsapp")
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            })
+            if (!startIntent(Intent(Intent.ACTION_VIEW, uri).apply {
+                    setPackage("com.whatsapp")
+                })
+            ) return "I couldn't open WhatsApp, sir. Please confirm it is installed."
+
             JarvisAccessibilityService.instance?.autoTapSend()
             if (JarvisAccessibilityService.instance != null) "Message prepared and sent to $target on WhatsApp, sir."
             else "Opening WhatsApp for $target, sir. Tap Send to confirm, or enable the Accessibility Service for automatic delivery."
         } catch (e: Exception) {
             try {
-                context.startActivity(Intent(Intent.ACTION_VIEW, uri).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                })
+                if (!startIntent(Intent(Intent.ACTION_VIEW, uri))) {
+                    return "I was unable to open WhatsApp, sir. Please confirm it is installed."
+                }
                 JarvisAccessibilityService.instance?.autoTapSend()
                 if (JarvisAccessibilityService.instance != null) "Message prepared and sent to $target on WhatsApp, sir."
                 else "Opening WhatsApp for $target, sir. Tap Send to confirm, or enable the Accessibility Service for automatic delivery."
@@ -1007,25 +1078,20 @@ private fun setAlarm(target: String?): String {
                     preferTelegram -> setPackage("org.telegram.messenger")
                 }
             }
-            try {
-                context.startActivity(send)
-            } catch (_: Exception) {
+            if (!startIntent(send)) {
                 // Fallback: system share sheet (or WhatsApp Business)
                 send.setPackage(null)
                 if (preferWhatsApp) {
-                    try {
-                        send.setPackage("com.whatsapp.w4b")
-                        context.startActivity(send)
+                    send.setPackage("com.whatsapp.w4b")
+                    if (startIntent(send)) {
                         return "Opening WhatsApp Business to share ${file.name}" +
                             (contact?.let { " with $it" } ?: "") + ", sir. Pick the chat and send."
-                    } catch (_: Exception) {
-                        send.setPackage(null)
                     }
+                    send.setPackage(null)
                 }
-                context.startActivity(
-                    android.content.Intent.createChooser(send, "Share via Jarvis")
-                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                )
+                if (!startIntent(android.content.Intent.createChooser(send, "Share via Jarvis"))) {
+                    return "Couldn't open a share target for ${file.name}, sir."
+                }
                 return "Opening share sheet for ${file.name}, sir."
             }
             val appLabel = when {
@@ -1072,7 +1138,7 @@ private fun setAlarm(target: String?): String {
             putExtra(com.jarvis.assistant.security.UnlockHelper.EXTRA_TRIGGER_UNLOCK, true)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
         }
-        context.startActivity(intent)
+        startIntent(intent)
         return "One moment, sir."
     }
 
@@ -1098,7 +1164,7 @@ private fun setAlarm(target: String?): String {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
                 putExtra(com.jarvis.assistant.security.UnlockHelper.EXTRA_TRIGGER_UNLOCK, true)
             }
-            context.startActivity(intent)
+            startIntent(intent)
             // Also try to turn screen on via activity flags handled in MainActivity/UnlockHelper
             "Bringing Jarvis forward. Confirm with your fingerprint or PIN if the system asks, sir."
         } catch (e: Exception) {
@@ -1279,7 +1345,7 @@ private fun setAlarm(target: String?): String {
                 data = android.net.Uri.parse("tel:$number")
                 addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
             }
-            context.startActivity(intent)
+            if (!startIntent(intent)) return "I could not start the dialer, sir."
             "Dialing $number."
         } catch (e: Exception) {
             "I could not start the dialer."

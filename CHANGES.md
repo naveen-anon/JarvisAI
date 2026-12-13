@@ -356,6 +356,20 @@ wake word sometimes doesn't activate. A single fixed threshold can't fit every v
 
 ---
 
+## 🚀 Pass 21 — Background launch fix, real playback & post-close wake recovery
+
+- **New `SafeLauncher` (`util/SafeLauncher.kt`)** — every user-facing launch (apps, web search, YouTube, photos, mail, dialer, settings panels, share sheet, clock, vision) now goes through one helper that prefers the system-bound `AccessibilityService`, treats the "Display over other apps" grant as a second exemption, and otherwise posts a **tap-to-open notification** so a blocked background launch is never silent.
+- **First-launch permission nudge (`MainActivity`)** — if neither overlay nor accessibility is enabled, JARVIS explains why background app opening can fail and offers a direct shortcut to the overlay permission screen (re-prompted at most every two days).
+- **Calls use `TelecomManager.placeCall()`** — real calls are placed through the system instead of starting the dialer Activity from the background, with `ACTION_CALL` and `ACTION_DIAL` fallbacks.
+- **Playback actually plays** — `playMedia` resolves the first matching YouTube video ID and opens it directly (app URI or watch link) before falling back to a search UI; Spotify / YouTube Music paths still deep-link into search with an honest "tap the song" note.
+- **Photo search shows the photo** — matching MediaStore images are opened in the viewer, and a miss opens Google Photos search rather than only listing filenames.
+- **Wake command recovery (`AssistantForegroundService`, `SpeechToText`)** — recognizer errors are now classified: busy/audio/network errors retry quickly (mic still being released after the app closed), while no-match/timeout triggers one spoken “I'm listening, sir.” reprompt and a second command window instead of dropping the activation.
+- **Voice authentication no longer eats commands** — a failed/unavailable verification sample no longer discards the request, and a successful check is remembered for 30 minutes.
+- **Offline command execution moved off the main thread** so network lookups (YouTube resolution, contacts, etc.) cannot jank or ANR the service.
+- Added `CHANGES.md` documentation for this pass.
+
+---
+
 ## 📝 Documentation catch-up — previously undocumented features
 
 README and the website were updated to catch up with features that had landed in code

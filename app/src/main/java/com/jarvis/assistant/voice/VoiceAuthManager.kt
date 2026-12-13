@@ -41,8 +41,14 @@ class VoiceAuthManager(private val context: Context) {
     fun setEnabled(enabled: Boolean) = prefs.edit().putBoolean("enabled", enabled).apply()
     fun isEnrolled(): Boolean = prefs.contains("voiceprint")
 
+    /** Remember a successful verification so a service restart does not force a re-check. */
+    fun markVerified() = prefs.edit().putLong("verified_at", System.currentTimeMillis()).apply()
+
+    fun recentlyVerified(windowMs: Long = 30 * 60 * 1000L): Boolean =
+        System.currentTimeMillis() - prefs.getLong("verified_at", 0L) in 0 until windowMs
+
     fun resetEnrollment() {
-        prefs.edit().remove("voiceprint").putBoolean("enabled", false).apply()
+        prefs.edit().remove("voiceprint").remove("verified_at").putBoolean("enabled", false).apply()
     }
 
     /**

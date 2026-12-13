@@ -220,6 +220,64 @@ class MainActivity : AppCompatActivity(),
 
         scheduleFeedbackPromptCheck()
         handleUnlockIntentIfPresent(intent)
+        maybePromptLaunchPermissions()
+    }
+
+    /**
+     * Android 10+ can silently block app launches made by a background service. The
+     * "Display over other apps" grant (or the accessibility service) lifts that limit,
+     * so nudge for it once in a while — otherwise "open YouTube" answers but nothing
+     * appears after the app is closed.
+     */
+    private fun maybePromptLaunchPermissions() {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.M) return
+        val now = System.currentTimeMillis()
+        val promptEvery = 2L * 24 * 60 * 60 * 1000
+        if (now - settings.getLaunchPermissionPromptAt() < promptEvery) return
+        val overlayOk = android.provider.Settings.canDrawOverlays(this)
+        if (overlayOk || accessibilityServiceEnabled()) return
+        perfHandler.postDelayed({
+            if (isFinishing || isDestroyed) return@postDelayed
+            AlertDialog.Builder(this)
+                .setTitle("Let JARVIS open apps for you")
+                .setMessage(
+                    "Android can block app launches while JARVIS is in the background, " +
+                        "so \"open YouTube\" may answer without anything opening.\n\n" +
+                        "Allow \"Display over other apps\" (or enable the JARVIS " +
+                        "accessibility service in Settings) to fix this."
+                )
+                .setPositiveButton("Open settings") { _, _ ->
+                    settings.setLaunchPermissionPromptAt(System.currentTimeMillis())
+                    try {
+                        startActivity(
+                            Intent(
+                                android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                android.net.Uri.parse("package:$packageName")
+                            )
+                        )
+                    } catch (_: Exception) {
+                        Toast.makeText(
+                            this,
+                            "Allow \"Display over other apps\" for Jarvis in system settings.",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }
+                .setNegativeButton("Later") { _, _ ->
+                    settings.setLaunchPermissionPromptAt(System.currentTimeMillis())
+                }
+                .setCancelable(true)
+                .show()
+        }, 2500L)
+    }
+
+    private fun accessibilityServiceEnabled(): Boolean = try {
+        val am = getSystemService(android.view.accessibility.AccessibilityManager::class.java)
+        am.getEnabledAccessibilityServiceList(
+            android.accessibilityservice.AccessibilityServiceInfo.FEEDBACK_ALL_MASK
+        ).any { it.resolveInfo?.serviceInfo?.packageName == packageName }
+    } catch (_: Exception) {
+        false
     }
 
     override fun onNewIntent(intent: Intent) {

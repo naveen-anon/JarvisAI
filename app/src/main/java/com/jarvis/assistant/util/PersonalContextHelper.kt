@@ -83,11 +83,12 @@ class PersonalContextHelper(private val context: Context) {
                 MediaStore.Images.Media.DISPLAY_NAME,
                 MediaStore.Images.Media.DATE_TAKEN
             )
-            val matches = mutableListOf<String>()
+            val matches = mutableListOf<Pair<String, Uri>>()
             context.contentResolver.query(
                 collection, projection, null, null,
                 MediaStore.Images.Media.DATE_TAKEN + " DESC"
             )?.use { c ->
+                val iId = c.getColumnIndex(MediaStore.Images.Media._ID)
                 val iName = c.getColumnIndex(MediaStore.Images.Media.DISPLAY_NAME)
                 val ql = q.lowercase()
                 var scanned = 0
@@ -95,16 +96,38 @@ class PersonalContextHelper(private val context: Context) {
                     scanned++
                     val name = if (iName >= 0) c.getString(iName) ?: continue else continue
                     if (name.lowercase().contains(ql)) {
-                        matches += name
+                        val id = if (iId >= 0) c.getLong(iId) else continue
+                        val uri = android.content.ContentUris.withAppendedId(collection, id)
+                        matches += name to uri
                     }
                 }
             }
             when {
                 matches.isEmpty() -> {
-                    openPhotosApp(q)
-                    "No file-name match for \"$q\". Opening gallery, sir."
+                    val opened = openPhotosSearch(q)
+                    if (opened) {
+                        "No file-name match for \"$q\", sir. I opened Photos search instead."
+                    } else {
+                        "No file-name match for \"$q\", and I couldn't open the gallery, sir."
+                    }
                 }
-                else -> "Found ${matches.size} photo(s): " + matches.take(5).joinToString(", ")
+                else -> {
+                    // Show the first matching photo instead of only reading filenames.
+                    val first = matches.first()
+                    val shown = SafeLauncher.start(
+                        context,
+                        Intent(Intent.ACTION_VIEW).apply {
+                            setDataAndType(first.second, "image/*")
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                    )
+                    val names = matches.take(5).joinToString(", ") { it.first }
+                    if (shown) {
+                        "Found ${matches.size} photo(s), showing ${first.first}. Others: $names"
+                    } else {
+                        "Found ${matches.size} photo(s): $names"
+                    }
+                }
             }
         } catch (e: SecurityException) {
             "Media permission denied, sir."
@@ -129,18 +152,16 @@ class PersonalContextHelper(private val context: Context) {
                 ))
             )
             for (intent in intents) {
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 try {
                     if (intent.resolveActivity(context.packageManager) != null) {
-                        context.startActivity(intent)
-                        return "Opening mail search for \"$q\", sir."
+                        if (SafeLauncher.start(context, intent)) {
+                            return "Opening mail search for \"$q\", sir."
+                        }
                     }
                 } catch (_: Exception) {}
             }
             val launch = context.packageManager.getLaunchIntentForPackage("com.google.android.gm")
-            if (launch != null) {
-                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                context.startActivity(launch)
+            if (launch != null && SafeLauncher.start(context, launch)) {
                 return "Opened Gmail. Search for \"$q\" there, sir."
             }
             "Gmail isn't installed, sir."
@@ -228,20 +249,33 @@ class PersonalContextHelper(private val context: Context) {
         }
     }
 
-    private fun openPhotosApp(query: String) {
-        try {
-            val i = Intent(Intent.ACTION_VIEW).apply {
-                type = "image/*"
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            context.startActivity(i)
-        } catch (_: Exception) {
-            try {
-                val launch = context.packageManager.getLaunchIntentForPackage("com.google.android.apps.photos")
-                launch?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                if (launch != null) context.startActivity(launch)
-            } catch (_: Exception) {}
+    /** Opens Google Photos' search UI for [query], falling back to the gallery. */
+    private fun openPhotosSearch(query: String): Boolean {
+        // 1) Google Photos search intent
+        val search = Intent(Intent.ACTION_SEARCH).apply {
+            setPackage("com.google.android.apps.photos")
+            putExtra(android.app.SearchManager.QUERY, query)
+            putExtra("query", query)
         }
+        if (SafeLauncher.canResolve(context, search) && SafeLauncher.start(context, search)) return true
+
+        // 2) Photos app link, which the app can handle; otherwise it opens the web album.
+        val link = Intent(
+            Intent.ACTION_VIEW,
+            Uri.parse("https://photos.google.com/search/" + Uri.encode(query))
+        )
+        if (SafeLauncher.start(context, link)) return true
+
+        // 3) Plain gallery
+        val view = Intent(Intent.ACTION_VIEW).apply { type = "image/*" }
+        if (SafeLauncher.start(context, view)) return true
+
+        val launch = try {
+            context.packageManager.getLaunchIntentForPackage("com.google.android.apps.photos")
+        } catch (_: Exception) {
+            null
+        }
+        return launch != null && SafeLauncher.start(context, launch)
     }
 
     private fun hasSmsPermission(): Boolean =

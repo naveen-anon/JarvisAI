@@ -563,7 +563,7 @@ class AssistantForegroundService : Service() {
                             resumeWakeSoon(600L)
                         }
                     },
-                    onError = {
+                    onError = { _ ->
                         listenCycleRunning = false
                         try { stt.stopContinuous() } catch (_: Exception) {}
                         try { com.jarvis.assistant.ui.HudController.idle() } catch (_: Exception) {}
@@ -637,7 +637,12 @@ class AssistantForegroundService : Service() {
             }
         }, 35000L)
 
-        fun beginStt(retry: Boolean = false) {
+        // A wake-word activation often catches the user already mid-command. If the
+        // command window hears nothing, ask once instead of dropping the activation —
+        // otherwise it looks like JARVIS woke up but ignored the command.
+        var reprompted = false
+
+        fun beginStt(attempt: Int = 0) {
             try {
                 try { openWake?.stop() } catch (_: Exception) {}
                 try { porcupine.stop() } catch (_: Exception) {}
@@ -661,22 +666,52 @@ class AssistantForegroundService : Service() {
                             resumeWakeSoon(1200L)
                         }
                     },
-                    onError = {
-                        // One automatic retry (speech timeout / no-match is common)
-                        if (!retry && listenCycleRunning) {
-                            android.util.Log.w("JarvisService", "STT error — retry once")
-                            mainHandler.postDelayed({ beginStt(retry = true) }, 400L)
+                    onError = { code ->
+                        // Busy/audio/server errors are usually the wake engine still
+                        // releasing the microphone (common right after the app was
+                        // closed) — retry those quickly. "No match"/"speech timeout"
+                        // mean the command was genuinely missed.
+                        val transient = code == android.speech.SpeechRecognizer.ERROR_RECOGNIZER_BUSY ||
+                            code == android.speech.SpeechRecognizer.ERROR_CLIENT ||
+                            code == android.speech.SpeechRecognizer.ERROR_AUDIO ||
+                            code == android.speech.SpeechRecognizer.ERROR_NETWORK ||
+                            code == android.speech.SpeechRecognizer.ERROR_SERVER
+                        if (transient && attempt < 2 && listenCycleRunning) {
+                            val delay = 700L * (attempt + 1)
+                            android.util.Log.w(
+                                "JarvisService",
+                                "STT error $code — retry ${attempt + 1}/2 in ${delay}ms"
+                            )
+                            mainHandler.postDelayed({ beginStt(attempt + 1) }, delay)
+                        } else if (!speakAck && !reprompted && listenCycleRunning) {
+                            reprompted = true
+                            android.util.Log.i(
+                                "JarvisService",
+                                "No command after wake (error $code) — prompting once"
+                            )
+                            try { tts.speak("I'm listening, sir.") } catch (_: Exception) {}
+                            val wait = object : Runnable {
+                                override fun run() {
+                                    if (!listenCycleRunning) return
+                                    if (isTtsSpeaking()) {
+                                        mainHandler.postDelayed(this, QUIET_POLL_MS)
+                                        return
+                                    }
+                                    beginStt(0)
+                                }
+                            }
+                            mainHandler.postDelayed(wait, 900L)
                         } else {
                             listenCycleRunning = false
                             try { stt.stopContinuous() } catch (_: Exception) {}
                             try { com.jarvis.assistant.ui.HudController.idle() } catch (_: Exception) {}
                             try { com.jarvis.assistant.ui.SiriWakeOverlay.hide() } catch (_: Exception) {}
                             listener?.onStateChanged(BrainState.IDLE)
-                            android.util.Log.w("JarvisService", "STT onError final")
+                            android.util.Log.w("JarvisService", "STT onError final ($code)")
                             resumeWakeSoon(1200L)
                         }
                     },
-                    retry = retry
+                    retry = attempt > 0
                 )
             } catch (e: Exception) {
                 listenCycleRunning = false
@@ -687,16 +722,17 @@ class AssistantForegroundService : Service() {
         }
 
         // Wait for the ack TTS to finish (cloud TTS can start late) before opening the
-        // STT window. Wake-word activation has no spoken ack, so it opens almost at once.
+        // STT window. Wake-word activation has no spoken ack, so it opens almost at once —
+        // but give the wake engine a moment to release the microphone first.
         fun beginSttWhenQuiet(attempt: Int = 0) {
             mainHandler.postDelayed({
                 if (!listenCycleRunning) return@postDelayed
                 if (isTtsSpeaking() && attempt < MAX_QUIET_RETRIES) {
                     beginSttWhenQuiet(attempt + 1)
                 } else {
-                    beginStt(false)
+                    beginStt(0)
                 }
-            }, if (attempt == 0) (if (speakAck) 1600L else 260L) else QUIET_POLL_MS)
+            }, if (attempt == 0) (if (speakAck) 1600L else 420L) else QUIET_POLL_MS)
         }
         beginSttWhenQuiet()
     }
@@ -862,7 +898,7 @@ class AssistantForegroundService : Service() {
                 val replies = mutableListOf<String>()
                 for ((i, seg) in segments.withIndex()) {
                     val one = try {
-                        offlineBrain.handle(seg) ?: "Done."
+                        withContext(Dispatchers.IO) { offlineBrain.handle(seg) } ?: "Done."
                     } catch (_: Exception) {
                         "Step failed."
                     }
@@ -890,15 +926,33 @@ class AssistantForegroundService : Service() {
         } catch (_: Exception) { }
 
         // Voice authentication — checked at most once per service session (not per command),
-        // so it's a one-time gate rather than repeated friction. Once it passes, it stays
-        // passed until the service restarts.
+        // so it's a one-time gate rather than repeated friction. A successful check is also
+        // remembered for a short window so closing the app and re-activating with the wake
+        // word does not drop the first command while the mic is briefly busy.
         if (voiceAuth.isEnabled() && voiceAuth.isEnrolled() && !voiceSessionVerified) {
-            val sample = withContext(Dispatchers.IO) { voiceAuth.captureSample() }
-            val passed = sample != null && voiceAuth.verify(sample)
-            if (!passed) {
-                return "Voice authentication failed, sir. The command was not executed. Please try again." to false
+            if (voiceAuth.recentlyVerified()) {
+                voiceSessionVerified = true
+            } else {
+                val sample = withContext(Dispatchers.IO) { voiceAuth.captureSample() }
+                when {
+                    sample == null -> {
+                        // Could not record (mic still held by STT / silence). Do not throw the
+                        // user's command away over a failed sample — log and continue.
+                        android.util.Log.w(
+                            "JarvisService",
+                            "Voice auth sample unavailable — proceeding without re-check"
+                        )
+                        voiceSessionVerified = true
+                    }
+                    !voiceAuth.verify(sample) -> {
+                        return "Voice authentication failed, sir. The command was not executed. Please try again." to false
+                    }
+                    else -> {
+                        voiceSessionVerified = true
+                        voiceAuth.markVerified()
+                    }
+                }
             }
-            voiceSessionVerified = true
         }
 
         weatherReplyIfAsked(speech)?.let {
@@ -913,12 +967,14 @@ class AssistantForegroundService : Service() {
             return it to true
         }
 
-        val offlineReply = try {
-            offlineBrain.handle(speech)
-        } catch (e: SecurityException) {
-            "I don't have permission to do that. Please grant it in the app's settings."
-        } catch (e: Exception) {
-            "Something went wrong running that command."
+        val offlineReply = withContext(Dispatchers.IO) {
+            try {
+                offlineBrain.handle(speech)
+            } catch (e: SecurityException) {
+                "I don't have permission to do that. Please grant it in the app's settings."
+            } catch (e: Exception) {
+                "Something went wrong running that command."
+            }
         }
 
         val result = if (offlineReply == "REQUEST_BRIEFING") {

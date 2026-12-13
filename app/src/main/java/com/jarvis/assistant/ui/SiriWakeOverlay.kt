@@ -70,6 +70,9 @@ object SiriWakeOverlay {
         if (visible) main.post { hideNow() }
     }
 
+    /** True while the main JARVIS screen is visible, where background-launch rules are relaxed. */
+    fun isAppVisible(): Boolean = appVisible
+
     fun show(context: Context) {
         main.post {
             val app = context.applicationContext

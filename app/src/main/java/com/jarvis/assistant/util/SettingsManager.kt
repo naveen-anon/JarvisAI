@@ -23,6 +23,11 @@ class SettingsManager(context: Context) {
     fun getElevenVoiceId(): String = prefs.getString("eleven_voice_id", "") ?: ""
     fun setElevenVoiceId(id: String) = prefs.edit().putString("eleven_voice_id", id).apply()
 
+    /** Last time we nudged the user to grant "Display over other apps" / accessibility. */
+    fun getLaunchPermissionPromptAt(): Long = prefs.getLong("launch_perm_prompt_at", 0L)
+    fun setLaunchPermissionPromptAt(ms: Long) =
+        prefs.edit().putLong("launch_perm_prompt_at", ms).apply()
+
     /** Prefer ElevenLabs real human voice when online + API key set (default true). */
     fun getPreferCloudVoice(): Boolean = prefs.getBoolean("prefer_cloud_voice", true)
     fun setPreferCloudVoice(enabled: Boolean) =
