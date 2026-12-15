@@ -27,9 +27,8 @@ android {
         versionCode = (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1) + 100
         versionName = "1.0." + (System.getenv("GITHUB_RUN_NUMBER") ?: "local")
 
-        // Gemini / OpenWeather / Groq / Picovoice / ElevenLabs (human TTS)
+        // Groq / OpenWeather / Picovoice / ElevenLabs (human TTS)
         // Set in local.properties OR export as env vars / GitHub Actions secrets
-        buildConfigField("String", "GEMINI_API_KEY", "\"${apiKey("GEMINI_API_KEY")}\"")
         buildConfigField("String", "OPENWEATHER_API_KEY", "\"${apiKey("OPENWEATHER_API_KEY")}\"")
         buildConfigField("String", "GROQ_API_KEY", "\"${apiKey("GROQ_API_KEY")}\"")
         buildConfigField("String", "PICOVOICE_ACCESS_KEY", "\"${apiKey("PICOVOICE_ACCESS_KEY")}\"")

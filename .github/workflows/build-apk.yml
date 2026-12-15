@@ -42,10 +42,26 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
+      # Prints only key lengths and provider error codes — never the key itself.
+      # If Jarvis says "cloud unavailable", this step tells us whether the secret is
+      # empty, invalid, rate-limited, or the model name has been retired.
+      - name: Verify Groq API key
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+        run: |
+          echo "groq key length: ${#GROQ_API_KEY}"
+
+          if [ -n "$GROQ_API_KEY" ]; then
+            gcode=$(curl -s -o /tmp/groq.json -w '%{http_code}' \
+              https://api.groq.com/openai/v1/models \
+              -H "Authorization: Bearer $GROQ_API_KEY")
+            echo "groq models HTTP $gcode"
+            jq -r '.data[]?.id' /tmp/groq.json 2>/dev/null | head -30 || head -c 400 /tmp/groq.json
+          fi
+
       - name: Build Debug APK
         run: ./gradlew assembleDebug --stacktrace
         env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           OPENWEATHER_API_KEY: ${{ secrets.OPENWEATHER_API_KEY }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           PICOVOICE_ACCESS_KEY: ${{ secrets.PICOVOICE_ACCESS_KEY }}

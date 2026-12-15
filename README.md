@@ -85,9 +85,9 @@ Cloud LLM (if needed) → CommandExecutor → TTS**
   “app”/“application” labels so offline matching works reliably.
 - **On-device NLU** — local intent parsing for phrases the rules don't match exactly.
 - **Cloud fallback**
-  - **Gemini** (`GEMINI_API_KEY`) for general conversation (skipped when no key is
-    configured; raw API error payloads are suppressed in favour of clean spoken fallbacks).
-  - **Groq** (`GROQ_API_KEY`, OpenAI-compatible, fast free tier) as the alternate brain.
+  - **Groq** (`GROQ_API_KEY`, OpenAI-compatible) handles both structured command parsing
+    and general conversation. There is no Gemini fallback; when Groq is unavailable,
+    JARVIS speaks a clean error while on-device commands remain operational.
   - **JarvisReplyRouter** decides between offline command, LLM reply and graceful
     fallback.
 - **Honest offline mode** — if there is no validated internet connection, JARVIS says so
@@ -340,8 +340,9 @@ Cloud LLM (if needed) → CommandExecutor → TTS**
   - `GET /updates` — public updates feed.
   - `POST /updates` — admin post (requires `x-admin-token`).
   - `DELETE /updates` — admin delete by index.
-  - `POST /command` — rate-limited Gemini proxy (50 requests / device / day).
+  - `POST /command` — rate-limited Groq proxy (50 requests / device / day).
 - KV-backed storage, CORS-enabled, latest 30 updates retained.
+- Configure the Worker secret with `cd jarvis-backend && npx wrangler secret put GROQ_API_KEY`.
 
 ---
 
@@ -359,7 +360,7 @@ AssistantForegroundService
         |        +- no match -> OnDeviceNlu
         |
         +-> if still unresolved AND NetworkStatusManager.isOnline():
-                 JarvisLlmClient / GeminiClient -> CommandExecutor
+                 JarvisLlmClient (Groq) -> CommandExecutor
              else:
                  honest offline message
         |
@@ -372,8 +373,7 @@ MainActivity / ChatActivity (AssistantListener) updates HUD + bubbles
 
 Optional cloud pieces:
 
-- **Gemini** — conversational / unrecognized commands.
-- **Groq** — alternate fast cloud brain.
+- **Groq** — structured device-command parsing and conversational / unrecognized commands.
 - **OpenWeather** — live weather on the HUD and by voice.
 - **ElevenLabs** — cinematic cloud voice.
 - **jarvis-backend** — rate-limited `/command` proxy and `/updates` feed.
@@ -388,7 +388,7 @@ JarvisAI/
 │   ├── MainActivity.kt                     # HUD host + service binding
 │   ├── chat/ChatActivity.kt                # Text chat
 │   ├── brain/OfflineBrain.kt               # Offline rule engine
-│   ├── ai/                                 # Gemini, Groq, NLU, reply router
+│   ├── ai/                                 # Groq, cloud command parser, NLU, reply router
 │   ├── service/AssistantForegroundService.kt
 │   ├── executor/                           # CommandExecutor, multi-step, risk gate
 │   ├── voice/                              # STT, TTS, wake engines, voice auth
@@ -417,8 +417,7 @@ JarvisAI/
 
 ### Prerequisites
 - JDK 17+ and the Android SDK (or Android Studio)
-- Optional [Gemini API key](https://ai.google.dev/)
-- Optional [Groq API key](https://console.groq.com/)
+- Optional [Groq API key](https://console.groq.com/) for cloud parsing and conversation
 - Optional [OpenWeatherMap](https://openweathermap.org/api) key
 - Optional `PICOVOICE_ACCESS_KEY` for Porcupine
 - Optional `ELEVENLABS_API_KEY` for cloud voice
@@ -427,8 +426,7 @@ JarvisAI/
 ```bash
 git clone https://github.com/naveen-anon/JarvisAI.git
 cd JarvisAI
-export GEMINI_API_KEY="your_gemini_key"
-export GROQ_API_KEY="your_groq_key"                 # optional
+export GROQ_API_KEY="your_groq_key"                 # optional; cloud parsing + chat
 export OPENWEATHER_API_KEY="your_weather_key"       # optional
 export PICOVOICE_ACCESS_KEY="your_picovoice_key"    # optional
 export ELEVENLABS_API_KEY="your_elevenlabs_key"     # optional
@@ -449,8 +447,8 @@ adb install app/build/outputs/apk/debug/app-debug.apk
 on `v*` tags, and manually (`workflow_dispatch`):
 
 1. Sets up JDK 17 and Android SDK 34 (build-tools 34.0.0).
-2. Runs `./gradlew assembleDebug` with the repo secrets (`GEMINI_API_KEY`,
-   `OPENWEATHER_API_KEY`, `GROQ_API_KEY`, `PICOVOICE_ACCESS_KEY`, `ELEVENLABS_API_KEY`,
+2. Runs `./gradlew assembleDebug` with the repo secrets (`OPENWEATHER_API_KEY`,
+   `GROQ_API_KEY`, `PICOVOICE_ACCESS_KEY`, `ELEVENLABS_API_KEY`,
    `ELEVENLABS_VOICE_ID`).
 3. Uploads the APK as a workflow artifact (`Jarvis-APK-<sha>`, kept 14 days).
 4. On pushes to `main`, publishes a **public prerelease** tagged `build-<run number>`
@@ -557,7 +555,7 @@ validated internet connection.
 - CameraX + ML Kit (text / object / face / labeling / barcode).
 - AndroidX Biometric (system prompt for voice phone-unlock).
 - `<activity-alias>` launcher-icon switching (`AppIconManager`).
-- Gemini API + Groq (OpenAI-compatible).
+- Groq API (OpenAI-compatible) for cloud parsing and conversation.
 - OpenWeatherMap (optional).
 - Cloudflare Workers + KV (`jarvis-backend`).
 - GitHub Actions CI + public release APK.

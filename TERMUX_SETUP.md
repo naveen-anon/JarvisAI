@@ -66,7 +66,7 @@ cd JarvisAI/JarvisAI-main   # ya jis folder mein build.gradle ho
 # Optional secrets (local.properties)
 cat > local.properties <<EOF
 sdk.dir=$HOME/android-sdk
-# GEMINI_API_KEY=your_key_here
+# GROQ_API_KEY=your_key_here
 # PICOVOICE_ACCESS_KEY=
 # ELEVENLABS_API_KEY=
 EOF
@@ -136,7 +136,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 | False wake | STT fallback OFF, sensitivity LOW, calibrate |
 | No call announce | Notification access ON for Jarvis |
 | File not found | All files access + exact name with extension |
-| Cloud parsing unavailable | Set `GEMINI_API_KEY` in build / local.properties |
+| Cloud parsing unavailable | Set `GROQ_API_KEY` in build / local.properties |
 | WhatsApp text not auto-sent | Accessibility Service ON |
 
 ---

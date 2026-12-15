@@ -13,7 +13,6 @@ import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import com.jarvis.assistant.R
-import com.jarvis.assistant.ai.GeminiClient
 import com.jarvis.assistant.brain.BrainState
 import com.jarvis.assistant.brain.OfflineBrain
 import com.jarvis.assistant.executor.CommandExecutor
@@ -28,8 +27,6 @@ import com.jarvis.assistant.voice.SpeechToText
 import com.jarvis.assistant.voice.TextToSpeechHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Calendar
@@ -42,7 +39,7 @@ import com.jarvis.assistant.ai.JarvisLlmClient
  *
  * Command routing is offline-first: OfflineBrain tries to answer locally (app
  * control, settings, time/date/battery, math, notes, small talk — all on-device).
- * Gemini is only ever contacted when the offline brain doesn't recognize the
+ * Groq is only ever contacted when the offline brain doesn't recognize the
  * command AND NetworkStatusManager confirms there's an actual internet path.
  */
 class AssistantForegroundService : Service() {
@@ -52,7 +49,7 @@ class AssistantForegroundService : Service() {
     private var callAnnouncer: com.jarvis.assistant.util.IncomingCallAnnouncer? = null
     private lateinit var tts: TextToSpeechHelper
     private lateinit var executor: CommandExecutor
-    private lateinit var gemini: GeminiClient
+    private lateinit var groq: JarvisLlmClient
     private lateinit var offlineBrain: OfflineBrain
     private lateinit var networkStatus: NetworkStatusManager
     private lateinit var weatherClient: WeatherClient
@@ -131,7 +128,7 @@ class AssistantForegroundService : Service() {
         }
         try { callAnnouncer?.start() } catch (_: Exception) {}
         executor = CommandExecutor(this)
-        gemini = GeminiClient(BuildConfig.GEMINI_API_KEY)
+        groq = JarvisLlmClient(apiKeyProvider = { BuildConfig.GROQ_API_KEY })
         networkStatus = NetworkStatusManager(this)
         weatherClient = WeatherClient(BuildConfig.OPENWEATHER_API_KEY)
         locationHelper = LocationHelper(this)
@@ -807,7 +804,7 @@ class AssistantForegroundService : Service() {
      * Shared reasoning pipeline used both by on-device voice input and by the PC bridge
      * (Phase 5). Order: weather (needs network+location, handled specially since it doesn't
      * fit the pure offline/cloud split) → file lookup (if a filename was mentioned) →
-     * offline brain → Gemini cloud fallback.
+     * offline brain → Groq cloud command parser.
      */
     
     /** MCU-style context: long-term memory + current utterance for smarter cloud replies. */
@@ -1010,54 +1007,62 @@ class AssistantForegroundService : Service() {
         } else if (offlineReply != null) {
             offlineReply to false
         } else if (networkStatus.isOnline()) {
-            coroutineScope {
-                // Ask the command parser FIRST: it can turn Hindi/Hinglish imperatives
-                // into real device actions. Conversation replies are produced by Groq in
-                // parallel, so a pure chat question still feels quick.
-                val groqJob = async(Dispatchers.IO) {
-                    try {
-                        JarvisLlmClient(apiKeyProvider = { BuildConfig.GROQ_API_KEY }).chat(
-                            speech,
-                            history = emptyList(),
-                            memoryContext = buildJarvisContext(speech)
-                        )
-                    } catch (_: Exception) {
-                        null
-                    }
-                }
+            // Groq is the only cloud parser. It returns either a structured device
+            // action or a "reply" action containing the conversational answer.
+            val commandResult = try {
+                groq.commandJson(buildJarvisContext(cloudCommandText(speech)))
+            } catch (e: Exception) {
+                JarvisLlmClient.Result(
+                    ok = false,
+                    text = "",
+                    error = e.message ?: "Cloud request failed"
+                )
+            }
+            val command = if (commandResult.ok) {
+                groq.parseCommandJson(commandResult.text)
+            } else {
+                null
+            }
 
-                val command = if (BuildConfig.GEMINI_API_KEY.isBlank()) {
-                    null
-                } else {
-                    try {
-                        gemini.getCommand(cloudCommandText(speech))
-                    } catch (_: Exception) {
-                        null
-                    }
-                }
+            val isDeviceAction = command != null &&
+                command.action.isNotBlank() &&
+                !command.action.equals("reply", ignoreCase = true) &&
+                !command.action.equals("unknown", ignoreCase = true)
 
-                val isDeviceAction = command != null &&
-                    command.action.isNotBlank() &&
-                    !command.action.equals("reply", ignoreCase = true) &&
-                    !command.action.equals("unknown", ignoreCase = true)
-
-                if (isDeviceAction && command != null) {
-                    groqJob.cancel()
-                    try { com.jarvis.assistant.ui.HudController.executing() } catch (_: Exception) {}
-                    executor.execute(command) to true
-                } else {
-                    val groq = groqJob.await()
-                    val text = when {
-                        groq != null && groq.ok && groq.text.isNotBlank() -> groq.text
-                        command?.message?.isNotBlank() == true -> command.message!!
-                        BuildConfig.GEMINI_API_KEY.isBlank() ->
-                            "Cloud intelligence is not configured, sir. On-device commands still work."
-                        else ->
+            if (isDeviceAction && command != null) {
+                try { com.jarvis.assistant.ui.HudController.executing() } catch (_: Exception) {}
+                executor.execute(command) to true
+            } else {
+                val error = commandResult.error.orEmpty()
+                val text = when {
+                    command?.message?.isNotBlank() == true -> command.message
+                    BuildConfig.GROQ_API_KEY.isBlank() ->
+                        "Cloud intelligence is not configured, sir. On-device commands still work."
+                    error.contains("429", ignoreCase = true) || error.contains("rate", ignoreCase = true) ->
+                        "I'm under heavy cloud load at the moment, sir. Please try again shortly."
+                    commandResult.ok -> {
+                        // The structured response was malformed or had no spoken answer.
+                        // Recover with Groq chat only; there is deliberately no second provider.
+                        val chat = try {
+                            groq.chat(
+                                speech,
+                                history = emptyList(),
+                                memoryContext = buildJarvisContext(speech)
+                            )
+                        } catch (_: Exception) {
+                            null
+                        }
+                        if (chat != null && chat.ok && chat.text.isNotBlank()) {
+                            chat.text
+                        } else {
                             "I didn't find a matching on-device command, sir. Try phrasing it as " +
                                 "\"call Pita ji\", \"open WhatsApp\", or \"set a timer for 5 minutes\"."
+                        }
                     }
-                    text to true
+                    else ->
+                        "I couldn't reach the cloud brain just now, sir. Please try again in a moment."
                 }
+                text to true
             }
         } else {
             "I'm currently offline and lack a local protocol for that request, sir." to false
@@ -1115,7 +1120,7 @@ class AssistantForegroundService : Service() {
         }
 
         val result = try {
-            JarvisLlmClient(apiKeyProvider = { BuildConfig.GROQ_API_KEY }).chat(combined)
+            groq.chat(combined)
         } catch (e: Exception) {
             null
         }

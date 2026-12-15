@@ -34,7 +34,7 @@ OfflineBrain rules
         ↓
 OnDeviceNlu
         ↓
-Cloud LLM (Gemini / Groq) — only if online and still unresolved
+Cloud LLM (Groq) — only if online and still unresolved
         ↓
 JarvisReplyRouter
         ↓

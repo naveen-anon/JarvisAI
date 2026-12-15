@@ -8,7 +8,6 @@ app-private storage.
 
 Never commit `local.properties` or any file containing:
 
-- `GEMINI_API_KEY`
 - `GROQ_API_KEY`
 - `OPENWEATHER_API_KEY`
 - `PICOVOICE_ACCESS_KEY`
@@ -94,7 +93,7 @@ on trusted networks.
 
 - Cloud LLM calls happen only when the offline brain cannot handle a request **and** the
   device has a validated internet connection.
-- `jarvis-backend` rate-limits the Gemini proxy to 50 requests per device per day via KV.
+- `jarvis-backend` rate-limits the Groq proxy to 50 requests per device per day via KV.
 - Vision frames are processed on-device; images are not uploaded by the vision pipeline.
 - Do not put secrets in spoken commands — cloud requests may include the transcript.
 

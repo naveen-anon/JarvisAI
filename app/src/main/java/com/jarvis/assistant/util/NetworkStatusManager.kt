@@ -10,7 +10,7 @@ class NetworkStatusManager(private val context: Context) {
     /**
      * True internet reachability check (not just "connected to a network" — a wifi
      * network with no internet, like a hotel captive portal, reports connected too).
-     * The offline brain uses this to decide whether it's even worth trying Gemini.
+     * The offline brain uses this to decide whether it's even worth trying Groq.
      */
     fun isOnline(): Boolean {
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager

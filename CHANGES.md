@@ -5,6 +5,17 @@ each pass. For the current feature catalog, see **README.md**.
 
 ---
 
+## 🔄 Current pass — Groq-only cloud brain
+
+- Cloud command parsing now runs through Groq (`openai/gpt-oss-20b`) with a production
+  model fallback and shared JSON command schema.
+- Removed the Gemini client, build-time key, runtime fallback path, and Gemini-backed
+  Cloudflare `/command` proxy.
+- The Cloudflare Worker now calls Groq's OpenAI-compatible API and requires a
+  `GROQ_API_KEY` secret.
+
+---
+
 ## 🐛 Pass 1 — Core reliability
 
 1. Offline brain existed but was never called — the service went straight to Gemini.
@@ -407,8 +418,8 @@ but were not documented anywhere:
   `jarvis-site` Cloudflare Worker feedback store.
 - **Smart App Navigator** — handles compound commands like “open Flipkart and search
   watches under 500” instead of just plain app-launch commands.
-- **Dual cloud brain** — Groq (fast, free-tier) added alongside Gemini as a second online
-  fallback.
+- **Earlier dual cloud brain** — Groq was initially added alongside Gemini; the current
+  build uses Groq as the single cloud provider.
 - **Liquid glass UI** — translucent frosted-panel styling applied across the HUD,
   Settings, Stats, Feedback and Chat screens.
 - Fixed: arc reactor accent color chosen in Settings wasn't reflected on the HUD until a
@@ -443,12 +454,12 @@ Separate Worker under `jarvis-backend/`:
 
 | Route | Purpose |
 |---|---|
-| `POST /command` | Gemini proxy with per-device daily rate limit (KV) |
+| `POST /command` | Groq proxy with per-device daily rate limit (KV) |
 | `GET /updates` | Public product updates list |
 | `POST /updates` | Admin create (header `x-admin-token`) |
 | `DELETE /updates` | Admin delete by index |
 
-Bindings: `RATE_LIMIT_KV`, `UPDATES_KV`. Secrets: `GEMINI_API_KEY`, `ADMIN_TOKEN`.
+Bindings: `RATE_LIMIT_KV`, `UPDATES_KV`. Secrets: `GROQ_API_KEY`, `ADMIN_TOKEN`.
 The proxy allows 50 requests per device per day and keeps the latest 30 updates.
 
 ---
