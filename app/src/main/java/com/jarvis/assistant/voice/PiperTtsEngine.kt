@@ -42,6 +42,13 @@ class PiperTtsEngine(private val context: Context) {
                 System.loadLibrary("piper_jni")
                 nativeLoaded = true
                 Log.i(TAG, "libpiper_jni loaded")
+                if (isStubLibrary()) {
+                    // The bundled libpiper_jni.so is a placeholder that writes a
+                    // silent WAV. Using it would make JARVIS completely mute,
+                    // so Piper is disabled and Android TTS takes over.
+                    nativeLoaded = false
+                    Log.w(TAG, "libpiper_jni.so is a STUB (silent output) — Piper disabled, using Android TTS")
+                }
             } catch (e: UnsatisfiedLinkError) {
                 nativeLoaded = false
                 Log.w(TAG, "libpiper_jni not found — add jniLibs + voice pack. ${e.message}")
@@ -85,6 +92,12 @@ class PiperTtsEngine(private val context: Context) {
             val ok = nativeSynthesize(clipped, wav.absolutePath)
             if (!ok || !wav.exists() || wav.length() < 44L) {
                 Log.e(TAG, "nativeSynthesize failed")
+                return false
+            }
+            if (isSilentWav(wav)) {
+                // A WAV with only zero samples = no sound at all. Never play it.
+                Log.e(TAG, "Piper produced a silent WAV — treating as a failure")
+                try { wav.delete() } catch (_: Exception) {}
                 return false
             }
             playWav(wav)
@@ -151,6 +164,67 @@ class PiperTtsEngine(private val context: Context) {
         mp.prepare()
         speaking.set(true)
         mp.start()
+    }
+
+    /**
+     * True when the bundled native library is the placeholder build that only
+     * writes a silent WAV (it logs "nativeSynthesize stub").
+     */
+    private fun isStubLibrary(): Boolean {
+        return try {
+            val dir = app.applicationInfo.nativeLibraryDir ?: return false
+            val so = File(dir, "libpiper_jni.so")
+            if (!so.exists() || so.length() == 0L) return false
+            val head = ByteArray(minOf(so.length().toInt(), 65536L.toInt()))
+            so.inputStream().use { input -> input.read(head) }
+            String(head, Charsets.ISO_8859_1).contains("nativeSynthesize stub")
+        } catch (e: Exception) {
+            Log.w(TAG, "isStubLibrary check failed: ${e.message}")
+            false
+        }
+    }
+
+    /**
+     * True when the generated WAV contains only silence (all zero samples).
+     * Guards against a native stub that returns "success" but plays no sound.
+     */
+    private fun isSilentWav(file: File): Boolean {
+        return try {
+            val bytes = file.readBytes()
+            if (bytes.size <= 44) return true
+            // WAV: find the "data" chunk and look at its samples.
+            var offset = 12
+            var dataStart = -1
+            var dataSize = 0
+            while (offset + 8 <= bytes.size) {
+                val id = String(bytes, offset, 4, Charsets.ISO_8859_1)
+                val size = (bytes[offset + 4].toInt() and 0xFF) or
+                    ((bytes[offset + 5].toInt() and 0xFF) shl 8) or
+                    ((bytes[offset + 6].toInt() and 0xFF) shl 16) or
+                    ((bytes[offset + 7].toInt() and 0xFF) shl 24)
+                if (id == "data") {
+                    dataStart = offset + 8
+                    dataSize = size
+                    break
+                }
+                offset += 8 + size + (size and 1)
+            }
+            if (dataStart < 0 || dataSize <= 0) return true
+            val end = minOf(bytes.size, dataStart + dataSize)
+            var nonZero = false
+            var i = dataStart
+            while (i < end) {
+                if (bytes[i] != 0.toByte()) {
+                    nonZero = true
+                    break
+                }
+                i++
+            }
+            !nonZero
+        } catch (e: Exception) {
+            Log.w(TAG, "isSilentWav check failed: ${e.message}")
+            false
+        }
     }
 
     private fun ensureAssetsExtracted() {

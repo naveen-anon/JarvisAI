@@ -281,45 +281,52 @@ class ElevenLabsTtsClient(private val context: Context) {
             val cache = File(context.cacheDir, "jarvis_tts_el.mp3")
             cache.writeBytes(bytes)
 
-            withContext(Dispatchers.Main) {
+            val started = withContext(Dispatchers.Main) {
                 playFile(cache)
+            }
+            if (!started) {
+                Log.e(TAG, "ElevenLabs audio could not be played — falling back to offline TTS")
+                return SynthResult(false, response.code)
             }
             SynthResult(true, response.code)
         }
     }
 
-    private fun playFile(file: File) {
+    /** Plays the synthesized file. Returns false when playback did not start. */
+    private fun playFile(file: File): Boolean {
         stop()
-        try {
-            player = MediaPlayer().apply {
-                setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_ASSISTANT)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                        .build()
-                )
-                setDataSource(file.absolutePath)
-                setOnCompletionListener {
-                    try {
-                        it.release()
-                    } catch (_: Exception) {
-                    }
-                    if (player === it) player = null
+        return try {
+            val mp = MediaPlayer()
+            mp.setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build()
+            )
+            mp.setDataSource(file.absolutePath)
+            mp.setOnCompletionListener {
+                try {
+                    it.release()
+                } catch (_: Exception) {
                 }
-                setOnErrorListener { mp, _, _ ->
-                    try {
-                        mp.release()
-                    } catch (_: Exception) {
-                    }
-                    if (player === mp) player = null
-                    true
-                }
-                prepare()
-                start()
+                if (player === it) player = null
             }
+            mp.setOnErrorListener { m, _, _ ->
+                try {
+                    m.release()
+                } catch (_: Exception) {
+                }
+                if (player === m) player = null
+                true
+            }
+            mp.prepare()
+            player = mp
+            mp.start()
+            true
         } catch (e: Exception) {
             Log.e(TAG, "MediaPlayer failed: ${e.message}")
             player = null
+            false
         }
     }
 

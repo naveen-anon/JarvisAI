@@ -31,6 +31,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class SettingsActivity : AppCompatActivity() {
@@ -488,6 +489,27 @@ class SettingsActivity : AppCompatActivity() {
                     override fun onStopTrackingTouch(sb: SeekBar?) { tts.speak("Voice speed test.") }
                 })
             })
+        })
+
+        root.addView(sectionCard {
+            addView(sectionTitle("Voice Output", R.drawable.ic_mic))
+            val ttsStatusView = bodyText(tts.engineStatus())
+            addView(ttsStatusView)
+            addView(hudButton("TEST VOICE") {
+                ttsStatusView.text = "Speaking…"
+                tts.speak("Jarvis voice online, sir.")
+                uiScope.launch {
+                    delay(1500)
+                    ttsStatusView.text = tts.engineStatus()
+                }
+            })
+            addView(bodyText(
+                "Press TEST VOICE. If nothing is audible, read the status above: " +
+                    "\"Android TTS: ready\" means the phone voice engine is fine, and the " +
+                    "language shown is the one being spoken. If it says \"not ready\", " +
+                    "open the phone's Text-to-speech output settings and enable the " +
+                    "Google Speech Services engine."
+            ))
         })
 
         root.addView(sectionCard {

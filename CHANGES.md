@@ -5,7 +5,32 @@ each pass. For the current feature catalog, see **README.md**.
 
 ---
 
-## 🔄 Current pass — Groq-only cloud brain
+## 🐛 Current pass — Voice output fixes (JARVIS went mute)
+
+- **Piper stub detected** (`PiperTtsEngine`) — the bundled `libpiper_jni.so` is a placeholder
+  that writes a silent WAV. It is now detected at load time (marker `nativeSynthesize stub`)
+  and disabled, and every generated WAV is amplitude-checked so a silent file is never
+  played as if it were speech.
+- **Android TTS locale validated** (`TextToSpeechHelper`) — the engine used to be forced to
+  `Locale.UK` without checking the result; when en-GB data was missing the engine went mute.
+  Language is now applied through a verified fallback chain (hi-IN → en-GB → en-US → en-IN →
+  engine default) and only the first locale the engine actually supports is used.
+- **On-device voices preferred** — network voices are heavily de-prioritised because an
+  unreachable network voice plays nothing at all.
+- **TTS init retries** — if the engine fails to bind on the first try it is re-created
+  (3 attempts) instead of queueing speech forever.
+- **`speak()` ERROR retry** — a rejected voice/locale combination now retries once with the
+  engine's default voice.
+- **ElevenLabs playback is verified** (`ElevenLabsTtsClient`) — a successful HTTP response no
+  longer counts as "spoken": if `MediaPlayer` cannot start, the app falls back to the
+  offline engines instead of silently going mute.
+- **Voice diagnostics in Settings** — new **Voice Output** card with a **TEST VOICE** button
+  and a live status line (ElevenLabs / Piper / Android TTS state, applied language, last
+  error), so a mute report can be diagnosed in seconds.
+
+---
+
+## 🔄 Previous pass — Groq-only cloud brain
 
 - Cloud command parsing now runs through Groq (`openai/gpt-oss-20b`) with a production
   model fallback and shared JSON command schema.
